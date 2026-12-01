@@ -10,8 +10,8 @@ Banco simplificado dividido em agências, desenvolvido ao longo de 4 sprints par
 |---|---|---|---|
 | 1 | U2 - Desenvolvimento Web | API REST/MVC (Spring Boot) + React | Relógio lógico de Lamport |
 | 2 | U3 - Comunicação indireta | Mensageria / Pub-Sub (RabbitMQ) | Relógio vetorial |
-| **3 (este)** | U4 - Desenvolvimento Móvel | App Flutter | Consenso (eleição de líder — Bully) |
-| 4 | U5 - Computação em Nuvem | Containers | Transações distribuídas (2PC/Saga) |
+| 3 | U4 - Desenvolvimento Móvel | App Flutter | Consenso (eleição de líder — Bully) |
+| **4 (este)** | U5 - Computação em Nuvem | Containers e LocalStack | Transações distribuídas (2PC) |
 
 ## Por onde começar
 
@@ -43,6 +43,10 @@ ICEIBank/
 ├── agencia/               Serviço Spring Boot (Java 17) — inclui o Maven Wrapper (mvnw.cmd)
 ├── frontend/              Interface web (React + Vite)
 ├── evidencias/sprint1/    Prints de execução exigidos pelo roteiro do Sprint 1
+├── serverless/            Funções Lambda em Java (gerar e consultar comprovante) — Sprint 4
+├── localstack/            Script que cria os recursos da nuvem local — Sprint 4
+├── testes-sistema/        Cenários de falha do 2PC e regressão, contra as agências de verdade — Sprint 4
+├── docker-compose.yml     3 agências + RabbitMQ + LocalStack (profile "nuvem") — Sprint 4
 ├── app_mobile/            App Flutter (Sprint 3): fluxo bancário, painel da líder, offline-first
 ├── evidencias/sprint2/    Prints de execução exigidos pelo roteiro do Sprint 2
 ├── evidencias/sprint3/    Prints do Sprint 3 (backend e app) — ver o README da pasta
@@ -60,7 +64,35 @@ ICEIBank/
 └── README.md
 ```
 
-## Sprint 3 — escopo (este sprint)
+## Sprint 4 — Two-Phase Commit, containers e nuvem local (este sprint)
+
+- **Persistência atômica:** contas, reservas e transações de cada agência em um único arquivo, gravado em temporário + `fsync` + `rename`.
+- **Containers:** `docker compose` com as 3 agências (cada uma com seu volume e `restart: on-failure`), o RabbitMQ e, no profile `nuvem`, o LocalStack.
+- **Rotas internas** (Bully e `/2pc/*`) exigem o cabeçalho `x-token-interno`; `GET /bully/lider` continua público para o app.
+- **2PC:** a líder do Bully coordena toda transferência. Decisão gravada antes de ser comunicada, reserva de fundos, idempotência, reentrega, aborto presumido e consulta do participante em dúvida. Respostas: **200** (COMMIT), **422** (ABORT, com os motivos) e **503** (sem líder ou coordenador inacessível).
+- **Nuvem local:** a coordenadora publica no SNS (fora do caminho crítico) → SQS → Lambda `gerar-comprovante` → S3 e DynamoDB. A Lambda `consultar-comprovante` é exposta pelo API Gateway. As duas em Java.
+- **Funcionalidade adicional — padrão outbox:** o evento do comprovante é gravado junto com a decisão e não se perde se a coordenadora cair ou a nuvem estiver fora.
+- **Observabilidade:** `node agencia\transacoes.js`.
+
+### Como rodar o Sprint 4
+
+```powershell
+Copy-Item .env.example .env      # defina TOKEN_INTERNO (e, para a nuvem, o token do LocalStack e o SNS_TOPIC_ARN)
+docker compose up --build -d     # 3 agências em http://localhost:4047, :4048 e :4049
+node agencia\transacoes.js       # estado das transações
+
+# nuvem local (Parte F)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\serverless\empacotar.ps1
+docker compose --profile nuvem up --build -d
+docker compose exec localstack sh /scripts/init.sh     # a cada vez que o LocalStack subir
+
+# os 5 cenários de falha, com verificação do invariante (apaga os volumes antes de começar)
+node testes-sistema\cenarios-2pc.js --modo=docker
+```
+
+Dentro da rede do compose as agências escutam em 4000–4002; na máquina elas aparecem em **4047–4049** (4000 + OFFSET 47), as portas que o frontend e o app já usam. Sem Docker, `.\iniciar-agencias.ps1` continua funcionando.
+
+## Sprint 3 — escopo
 
 - **Algoritmo de Bully** nas 3 agências: mensagens de eleição e de coordenador (`POST /bully/eleicao`, `POST /bully/coordenador`, `GET /bully/lider`, rotas públicas). A agência ativa de maior ID é sempre a líder; a eleição roda em outra thread para a resposta HTTP não estourar o timeout de quem perguntou.
 - **Heartbeat e failover automático:** cada agência checa a líder a cada 3 s; se ela não responde, esquece-a e reelege. **Funcionalidade adicional:** intervalo e timeout configuráveis (`bully.heartbeat-ms`, `bully.timeout-ms`, `bully.habilitado`).
