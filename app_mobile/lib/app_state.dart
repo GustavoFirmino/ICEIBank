@@ -221,7 +221,8 @@ class AppState extends ChangeNotifier {
     } on ApiException catch (e) {
       if (e.naoAutorizado) await _tokenExpirou();
       if (e.semConexao) {
-        throw ApiException(0, 'Sem conexão com a agência: transferências só podem ser feitas online.');
+        throw ApiException(0, 'Sem resposta da agência: transferências só podem ser feitas online. '
+            'Antes de tentar de novo, confira o saldo.');
       }
       rethrow;
     }

@@ -42,6 +42,7 @@ class ApiClient {
     String caminho, {
     String? token,
     Map<String, dynamic>? corpo,
+    Duration? prazo,
   }) async {
     final requisicao = http.Request(metodo, Uri.parse('$baseUrl$caminho'));
     requisicao.headers['Content-Type'] = 'application/json';
@@ -50,7 +51,7 @@ class ApiClient {
 
     http.Response resposta;
     try {
-      resposta = await http.Response.fromStream(await _http.send(requisicao).timeout(timeout));
+      resposta = await http.Response.fromStream(await _http.send(requisicao).timeout(prazo ?? timeout));
     } catch (_) {
       // SocketException, ClientException (web), TimeoutException...: tudo vira "sem conexao"
       throw ApiException(0, 'Sem conexão com a agência.');
@@ -88,8 +89,11 @@ class ApiClient {
 
   /// POST /transferencias. O idOperacao (gerado uma vez por clique) torna a chamada idempotente.
   Future<String> transferir(String baseUrl, String token, int origem, int destino, int valor) async {
+    // Sprint 4: a transferencia passa pelo 2PC e pode demorar mais (uma agencia sem responder custa o prazo do
+    // voto). Desistir cedo faria o app dizer "sem conexao" sobre uma transferencia que ainda pode concluir.
     final r = await _enviar('POST', baseUrl, '/transferencias',
         token: token,
+        prazo: const Duration(seconds: 20),
         corpo: {'idOrigem': origem, 'idDestino': destino, 'valor': valor, 'idOperacao': novoId()});
     return r?['mensagem'] as String? ?? 'Transferência realizada.';
   }
