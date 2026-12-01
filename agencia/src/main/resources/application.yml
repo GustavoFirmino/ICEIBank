@@ -29,6 +29,10 @@ app:
     - username: aluno
       password: senha123
 
+# Sprint 4: 2pc (padrao) ou mensageria (o fluxo do Sprint 2, pelo RabbitMQ)
+transferencia:
+  protocolo: ${TRANSFERENCIA_PROTOCOLO:2pc}
+
 cors:
   allowed-origin: "http://localhost:5173"
 
