@@ -52,7 +52,7 @@ public class EventLogService {
 
     public EventLogService(AgenciaProperties agenciaProperties, ObjectMapper objectMapper) {
         this.nomeAgencia = "agencia-" + agenciaProperties.id();
-        this.caminhoArquivo = Paths.get("data", nomeAgencia + ".jsonl");
+        this.caminhoArquivo = Paths.get(agenciaProperties.dataDir(), nomeAgencia + ".jsonl");
         this.objectMapper = objectMapper;
         try {
             Files.createDirectories(caminhoArquivo.getParent());

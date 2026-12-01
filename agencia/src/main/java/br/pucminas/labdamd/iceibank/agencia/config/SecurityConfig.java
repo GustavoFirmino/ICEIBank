@@ -13,6 +13,7 @@ package br.pucminas.labdamd.iceibank.agencia.config;
 
 import br.pucminas.labdamd.iceibank.agencia.auth.JwtAuthFilter;
 import br.pucminas.labdamd.iceibank.agencia.auth.JwtService;
+import br.pucminas.labdamd.iceibank.agencia.auth.TokenInternoFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,6 +30,7 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http, JwtService jwtService,
                                             ObjectMapper objectMapper,
+                                            AgenciaProperties agencia,
                                             CorsConfigurationSource corsConfigurationSource) throws Exception {
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
@@ -42,13 +44,16 @@ public class SecurityConfig {
                         // /design-system e so referencia de design (nao e dado de conta) - publica de proposito.
                         .requestMatchers(SecurityPaths.DESIGN_SYSTEM).permitAll()
                         // Sprint 3: eleicao/coordenador/lider do Bully - agencias nao tem JWT entre si.
-                        .requestMatchers(SecurityPaths.BULLY).permitAll()
+                        // sem JWT; as rotas internas sao barradas pelo TokenInternoFilter
+                        .requestMatchers(SecurityPaths.BULLY, SecurityPaths.DOIS_PC).permitAll()
                         // /error e para onde o Spring encaminha uma rota INEXISTENTE. Sem liberar, um
                         // usuario autenticado que chamasse uma rota que nao existe (ex.: a antiga
                         // creditar-remoto) receberia 403 em vez de 404. Nao expoe dado nenhum: so o status.
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
-                .addFilterBefore(new JwtAuthFilter(jwtService, objectMapper), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new JwtAuthFilter(jwtService, objectMapper), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new TokenInternoFilter(agencia.tokenInterno(), objectMapper),
+                        UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 }

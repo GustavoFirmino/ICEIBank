@@ -2,8 +2,12 @@
 target/
 *.class
 
-# Dados gerados em tempo de execucao (logs jsonl das agencias)
-agencia/data/*.jsonl
+# Dados gerados em tempo de execucao (estado duravel e logs jsonl das agencias)
+agencia/data/
+
+# Sprint 4: arquivos gerados do pacote das Lambdas (o .env, com segredos, ja esta ignorado abaixo)
+serverless/build/
+serverless/*/target/
 
 # Node / frontend
 node_modules/

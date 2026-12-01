@@ -26,9 +26,8 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 @Service
 public class TransferenciaService {
@@ -41,11 +40,6 @@ public class TransferenciaService {
     private final EventLogService eventLog;
     private final PublicadorCreditos publicadorCreditos;
     private final IdempotencyStore idempotencyStore;
-
-    // idMensagem de todo credito remoto JA APLICADO por esta agencia. E o que impede a mesma
-    // mensagem, entregue duas vezes pelo broker, de creditar a conta duas vezes. Em memoria,
-    // como as contas: some junto com elas no restart (ver RESPOSTAS.md).
-    private final Set<String> mensagensAplicadas = ConcurrentHashMap.newKeySet();
 
     public TransferenciaService(AgenciaProperties agenciaProperties, ContaRepository contaRepository,
                                  RelogioVetorialService relogio, EventLogService eventLog,
@@ -81,7 +75,7 @@ public class TransferenciaService {
         // O debito e sempre local, pois esta agencia e a dona da conta de origem.
         // sacar() ja valida saldo suficiente (lanca SaldoInsuficienteException e
         // nao consome tick do relogio se falhar).
-        contaOrigem.sacar(valor);
+        alterarConta(idOrigem, conta -> conta.sacar(valor));
         List<Long> vetorDebito = relogio.eventoLocal();
         eventLog.registrar(TipoEvento.TRANSFERENCIA_DEBITO, vetorDebito, idOrigem,
                 Map.of("idDestino", idDestino, "valor", valor));
@@ -103,7 +97,7 @@ public class TransferenciaService {
             throw new ContaNaoEncontradaException(idDestino);
         }
 
-        contaDestino.get().depositar(valor);
+        alterarConta(idDestino, conta -> conta.depositar(valor));
         List<Long> vetorCredito = relogio.eventoLocal();
         eventLog.registrar(TipoEvento.TRANSFERENCIA_CREDITO, vetorCredito, idDestino,
                 Map.of("idOrigem", idOrigem, "valor", valor));
@@ -147,8 +141,12 @@ public class TransferenciaService {
         return TransferenciaResponse.nova("Transferencia publicada para a agencia de destino (entrega assincrona).");
     }
 
+    private void alterarConta(long idConta, Consumer<Conta> mudanca) {
+        contaRepository.estado().alterar(d -> mudanca.accept(d.contas.get(idConta)));
+    }
+
     private void estornarDebito(long idOrigem, long idDestino, long valor, Conta contaOrigem, String motivo) {
-        contaOrigem.depositar(valor);
+        alterarConta(idOrigem, conta -> conta.depositar(valor));
         List<Long> vetorEstorno = relogio.eventoLocal();
         eventLog.registrar(TipoEvento.TRANSFERENCIA_REVERTIDA, vetorEstorno, idOrigem,
                 Map.of("idDestino", idDestino, "valor", valor, "motivo", motivo));
@@ -166,7 +164,8 @@ public class TransferenciaService {
      *         para a dead-letter queue - ver CreditoRemotoConsumer)
      */
     public synchronized void processarCreditoRemoto(CreditoRemotoMensagem mensagem) {
-        if (mensagensAplicadas.contains(mensagem.idMensagem())) {
+        // idMensagem ja aplicado: e o que impede a mesma mensagem, entregue duas vezes, de creditar duas vezes
+        if (contaRepository.estado().ler(d -> d.mensagensAplicadas.contains(mensagem.idMensagem()))) {
             // entrega duplicada: NAO aplica de novo e NAO conta como evento causal novo
             // (nao mexe no relogio), so deixa o rastro para auditoria.
             eventLog.registrar(TipoEvento.CREDITO_REMOTO_DUPLICADO, relogio.valorAtual(), mensagem.idConta(),
@@ -190,10 +189,12 @@ public class TransferenciaService {
                     "Conta " + mensagem.idConta() + " nao encontrada nesta agencia (mensagem " + mensagem.idMensagem() + ").");
         }
 
-        conta.get().depositar(mensagem.valor());
-        // so marca como aplicada DEPOIS de aplicar: se falhar (conta inexistente), a mesma mensagem
-        // pode ser reprocessada a partir da dead-letter queue quando a conta existir.
-        mensagensAplicadas.add(mensagem.idMensagem());
+        // o credito e a marca "ja apliquei" sao gravados juntos (atomico): uma queda nunca deixa um sem
+        // o outro. Se falhar (conta inexistente), a mensagem pode ser reprocessada da dead-letter queue.
+        contaRepository.estado().alterar(d -> {
+            d.contas.get(mensagem.idConta()).depositar(mensagem.valor());
+            d.mensagensAplicadas.add(mensagem.idMensagem());
+        });
         eventLog.registrar(TipoEvento.TRANSFERENCIA_CREDITO_REMOTO, vetorRecebimento, mensagem.idConta(),
                 Map.of("idMensagem", mensagem.idMensagem(), "valor", mensagem.valor(),
                         "origemAgencia", mensagem.origemAgencia(), "idOrigem", mensagem.idContaOrigem()));

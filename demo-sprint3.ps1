@@ -13,6 +13,8 @@
 #
 # Uso (a partir da raiz do repositorio):  .\demo-sprint3.ps1
 $ErrorActionPreference = "Stop"
+# Sprint 4: as rotas internas exigem um token compartilhado; para a demonstracao basta um temporario
+if (-not $env:TOKEN_INTERNO) { $env:TOKEN_INTERNO = [guid]::NewGuid().ToString("N") }
 Add-Type -AssemblyName System.Drawing
 $raiz = Split-Path -Parent $MyInvocation.MyCommand.Path
 $agencia = Join-Path $raiz "agencia"

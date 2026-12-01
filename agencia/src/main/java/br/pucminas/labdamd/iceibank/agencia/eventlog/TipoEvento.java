@@ -35,6 +35,7 @@ public enum TipoEvento {
     LIDER_ANUNCIADO,
     /** Sprint 3 (Bully): o heartbeat detectou que a lider conhecida nao respondeu. */
     LIDER_NAO_RESPONDEU,
+    LIDER_MENOR_REJEITADO,
     /** Sprint 3 (offline-first): operacao feita offline pelo app foi aplicada na sincronizacao. */
     SINCRONIZACAO_OFFLINE
 }

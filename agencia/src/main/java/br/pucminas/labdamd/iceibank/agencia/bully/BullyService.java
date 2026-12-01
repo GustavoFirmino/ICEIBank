@@ -6,6 +6,7 @@
  */
 package br.pucminas.labdamd.iceibank.agencia.bully;
 
+import br.pucminas.labdamd.iceibank.agencia.auth.TokenInternoFilter;
 import br.pucminas.labdamd.iceibank.agencia.clock.RelogioVetorialService;
 import br.pucminas.labdamd.iceibank.agencia.config.AgenciaProperties;
 import br.pucminas.labdamd.iceibank.agencia.config.BullyProperties;
@@ -201,8 +202,18 @@ public class BullyService {
 
     /** Chamado pelo POST /bully/coordenador. */
     public void receberCoordenador(int liderId, List<Long> vetorRecebido) {
-        liderAtual = liderId;
         List<Long> vetor = relogio.aoReceber(vetorRecebido);
+        // Sprint 4 - regra do Bully que faltava: um lider com id MENOR que o meu nao vale. Acontece quando
+        // uma agencia sobe antes das outras, se autoproclama e o anuncio chega depois. Eu disputo (e venco).
+        if (liderId < agencia.id()) {
+            eventLog.registrar(TipoEvento.LIDER_MENOR_REJEITADO, vetor, null,
+                    Map.of("liderId", liderId, "agencia", agencia.id()));
+            if (propriedades.habilitado()) {
+                executor.submit(this::iniciarEleicao);
+            }
+            return;
+        }
+        liderAtual = liderId;
         eventLog.registrar(TipoEvento.LIDER_ANUNCIADO, vetor, null,
                 Map.of("liderId", liderId, "agencia", agencia.id()));
     }
@@ -231,6 +242,7 @@ public class BullyService {
             HttpRequest requisicao = HttpRequest.newBuilder(URI.create(agencia.urlDaAgencia(idDestino) + caminho))
                     .timeout(Duration.ofMillis(propriedades.timeoutMs()))
                     .header("Content-Type", "application/json")
+                    .header(TokenInternoFilter.CABECALHO, agencia.tokenInterno())
                     .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(corpo)))
                     .build();
             HttpResponse<Void> resposta = http.send(requisicao, HttpResponse.BodyHandlers.discarding());

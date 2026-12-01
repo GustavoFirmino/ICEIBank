@@ -1,38 +1,53 @@
 /*
  * Aluno: Gustavo Pessoa Firmino Duarte
  * Disciplina: Laboratorio de Desenvolvimento de Aplicacoes Moveis e Distribuidas
- * Projeto: ICEIBank - Sprint 1 - Parte C (API REST/MVC de contas)
+ * Projeto: ICEIBank - Sprint 1 - Parte C / Sprint 4 - Parte A (contas persistidas)
  * OFFSET pessoal (2 ultimos digitos da matricula): 47
  */
 package br.pucminas.labdamd.iceibank.agencia.conta;
 
+import br.pucminas.labdamd.iceibank.agencia.persistencia.EstadoDuravel;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 
-/** Repositorio em memoria (Sprint 1 nao usa banco de dados - ver README). */
+/**
+ * Acesso as contas, que vivem no estado duravel da agencia. Quem MUDA uma conta deve fazer isso
+ * dentro de estado().transacao(...), para a mudanca ser gravada em disco.
+ */
 @Repository
 public class ContaRepository {
 
-    private final Map<Long, Conta> contas = new ConcurrentHashMap<>();
+    private final EstadoDuravel estado;
+
+    @Autowired
+    public ContaRepository(EstadoDuravel estado) {
+        this.estado = estado;
+    }
+
+    /** Somente em memoria (testes). */
+    public ContaRepository() {
+        this(EstadoDuravel.emMemoria());
+    }
+
+    public EstadoDuravel estado() {
+        return estado;
+    }
 
     public Optional<Conta> buscar(long id) {
-        return Optional.ofNullable(contas.get(id));
+        return estado.ler(d -> Optional.ofNullable(d.contas.get(id)));
     }
 
     public boolean existe(long id) {
-        return contas.containsKey(id);
+        return buscar(id).isPresent();
     }
 
     /**
-     * Salva a conta somente se o id ainda nao existir - operacao atomica
-     * (ConcurrentHashMap#putIfAbsent) para evitar que duas requisicoes de
-     * criacao simultaneas para o mesmo id "vencam a corrida" e uma delas
-     * sobrescreva silenciosamente a outra.
+     * Salva a conta somente se o id ainda nao existir, em um passo atomico: duas criacoes
+     * simultaneas do mesmo id nao podem sobrescrever uma a outra.
      */
     public boolean salvarSeNaoExiste(Conta conta) {
-        return contas.putIfAbsent(conta.id(), conta) == null;
+        return estado.transacao(d -> d.contas.putIfAbsent(conta.id(), conta) == null);
     }
 }

@@ -10,10 +10,15 @@
 
 agencia:
   total-agencias: 3
-  porta-base: 4047 # 4000 + OFFSET (47)
+  porta-base: ${PORTA_BASE:4047} # 4000 + OFFSET (47); no docker compose, 4000
+  # Sprint 4: em containers as agencias se enxergam pelo nome do servico
+  hosts: ${AGENCIAS_HOSTS:localhost}
+  data-dir: ${DATA_DIR:data}
+  # segredo das rotas internas: SEM valor padrao, de proposito (iniciar-agencias.ps1 le o .env)
+  token-interno: ${TOKEN_INTERNO:}
 
 jwt:
-  secret: "iceibank-segredo-jwt-sprint1-troque-em-producao-47-abcdef0123456789"
+  secret: "${JWT_SECRET:iceibank-segredo-jwt-sprint1-troque-em-producao-47-abcdef0123456789}"
   expiration-seconds: 300
   debug-endpoints-enabled: true
 

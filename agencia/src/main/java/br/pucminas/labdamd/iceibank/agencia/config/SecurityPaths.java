@@ -25,7 +25,13 @@ public final class SecurityPaths {
      */
     public static final String BULLY = "/bully/**";
 
-    public static final List<String> PUBLICAS = List.of(LOGIN, DESIGN_SYSTEM, BULLY);
+    public static final String DOIS_PC = "/2pc/**";
+
+    /** Rotas sem JWT de usuario (as internas abaixo exigem o token compartilhado entre agencias). */
+    public static final List<String> PUBLICAS = List.of(LOGIN, DESIGN_SYSTEM, BULLY, DOIS_PC);
+
+    /** Sprint 4: so outras agencias chamam. GET /bully/lider fica de fora: o app precisa dele. */
+    public static final List<String> INTERNAS = List.of("/bully/eleicao", "/bully/coordenador", DOIS_PC);
 
     private SecurityPaths() {
     }

@@ -27,7 +27,7 @@ public class HistoricoLideranca {
 
     static final Set<TipoEvento> TIPOS_BULLY = EnumSet.of(
             TipoEvento.ELEICAO_INICIADA, TipoEvento.ELEICAO_RECEBIDA, TipoEvento.TORNOU_LIDER,
-            TipoEvento.LIDER_ANUNCIADO, TipoEvento.LIDER_NAO_RESPONDEU);
+            TipoEvento.LIDER_ANUNCIADO, TipoEvento.LIDER_NAO_RESPONDEU, TipoEvento.LIDER_MENOR_REJEITADO);
 
     public static void main(String[] args) throws IOException {
         Path pastaDados = Paths.get("data");

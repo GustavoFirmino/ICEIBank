@@ -82,8 +82,18 @@ class BullyServiceTest {
     @Test
     void receberCoordenadorAtualizaALider() throws IOException {
         BullyService bully = criar(81);
-        bully.receberCoordenador(2, List.of(0L, 0L, 5L));
-        assertEquals(2, bully.obterLiderAtual());
+        bully.receberCoordenador(82, List.of(0L, 0L, 5L));
+        assertEquals(82, bully.obterLiderAtual());
+    }
+
+    @Test
+    void anuncioDeLiderComIdMenorQueOMeuERejeitado() throws IOException {
+        BullyService bully = criar(81);
+        bully.receberCoordenador(82, List.of(0L, 0L, 1L));
+
+        bully.receberCoordenador(2, List.of(0L, 0L, 5L)); // anuncio atrasado de uma agencia menor
+
+        assertEquals(82, bully.obterLiderAtual());
     }
 
     @Test

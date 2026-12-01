@@ -19,6 +19,8 @@ const RAIZ = path.resolve(__dirname, '..');
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const JAVA = 'C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.21.9-hotspot\\bin\\java.exe';
 const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
+// Sprint 4: as agencias exigem um token interno compartilhado
+process.env.TOKEN_INTERNO = process.env.TOKEN_INTERNO || 'token-de-gravacao';
 
 function acharFfmpegBin() {
   const base = path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Packages');

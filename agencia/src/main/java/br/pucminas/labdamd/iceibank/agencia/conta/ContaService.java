@@ -52,6 +52,10 @@ public class ContaService {
         long saldoInicial = request.saldoInicial() != null ? request.saldoInicial() : 0L;
         Conta conta = new Conta(id, request.titular(), saldoInicial);
 
+        if (saldoInicial < 0) {
+            throw new DadosInvalidosException("O saldo inicial nao pode ser negativo.");
+        }
+
         if (!contaRepository.salvarSeNaoExiste(conta)) {
             throw new ContaDuplicadaException(id);
         }
@@ -84,6 +88,11 @@ public class ContaService {
      * sincronizacao em si e serializada por este metodo ser synchronized.
      */
     public synchronized ContaComVetorResponse sincronizarOperacaoPendente(long id, SincronizarRequest request) {
+        // Sprint 4: a operacao aplicada e gravada em disco antes de a resposta sair
+        return contaRepository.estado().transacao(dados -> sincronizarNaTransacao(id, request));
+    }
+
+    private ContaComVetorResponse sincronizarNaTransacao(long id, SincronizarRequest request) {
         Conta conta = buscarOuLancar(id);
         List<Long> vetorAtual = relogio.valorAtual();
         List<Long> conhecido = request.vetorConhecido();
@@ -111,8 +120,11 @@ public class ContaService {
     }
 
     public ContaResponse depositar(long id, long valor) {
-        Conta conta = buscarOuLancar(id);
-        conta.depositar(valor);
+        Conta conta = contaRepository.estado().transacao(dados -> {
+            Conta alvo = buscarOuLancar(id);
+            alvo.depositar(valor);
+            return alvo;
+        });
 
         List<Long> vetor = relogio.eventoLocal();
         eventLog.registrar(TipoEvento.DEPOSITO, vetor, id, Map.of("valor", valor, "novoSaldo", conta.saldo()));
@@ -121,8 +133,12 @@ public class ContaService {
     }
 
     public ContaResponse sacar(long id, long valor) {
-        Conta conta = buscarOuLancar(id);
-        conta.sacar(valor); // lanca SaldoInsuficienteException se nao houver saldo - nao consome tick do relogio
+        Conta conta = contaRepository.estado().transacao(dados -> {
+            Conta alvo = buscarOuLancar(id);
+            // so o saldo DISPONIVEL: o reservado por um 2PC nao pode ser gasto. Falha nao consome tick do relogio.
+            alvo.sacar(valor);
+            return alvo;
+        });
 
         List<Long> vetor = relogio.eventoLocal();
         eventLog.registrar(TipoEvento.SAQUE, vetor, id, Map.of("valor", valor, "novoSaldo", conta.saldo()));

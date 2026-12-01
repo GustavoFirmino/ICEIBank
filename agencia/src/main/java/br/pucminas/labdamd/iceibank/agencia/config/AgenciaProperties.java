@@ -1,26 +1,43 @@
 /*
  * Aluno: Gustavo Pessoa Firmino Duarte
  * Disciplina: Laboratorio de Desenvolvimento de Aplicacoes Moveis e Distribuidas
- * Projeto: ICEIBank - Sprint 1 - Parte A (Modelagem e particao de contas)
+ * Projeto: ICEIBank - Sprint 1 - Parte A (particao) / Sprint 4 - Parte A (configuracao para containers)
  * OFFSET pessoal (2 ultimos digitos da matricula): 47
  */
 package br.pucminas.labdamd.iceibank.agencia.config;
 
 import br.pucminas.labdamd.iceibank.agencia.common.exceptions.ParticaoInvalidaException;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
+import org.springframework.boot.context.properties.bind.DefaultValue;
+
+import java.util.List;
 
 /**
- * Configuracao de particionamento entre agencias.
+ * Configuracao de particionamento e de rede entre agencias.
  *
  * Cada conta pertence a exatamente UMA agencia (particao, nao replicacao):
  * dado o id da conta, a agencia responsavel e id % totalAgencias.
  *
- * "id" fica em application-agenciaN.yml (diferente por instancia); o resto e compartilhado
- * entre as 3 (application.yml). No Sprint 2 nao existe mais chave interna nem URL de outra
- * agencia: agencias nao se chamam por HTTP, so trocam mensagens pelo RabbitMQ.
+ * Sprint 4: em containers as agencias se enxergam pelo NOME do servico (agencia-1), nao por
+ * localhost - por isso os hosts vem de variavel de ambiente. "dataDir" e onde ficam o estado
+ * duravel e os logs (um volume no container). "tokenInterno" e o segredo compartilhado das
+ * rotas internas (Bully e 2PC).
  */
 @ConfigurationProperties(prefix = "agencia")
-public record AgenciaProperties(int id, int totalAgencias, int portaBase) {
+public record AgenciaProperties(int id, int totalAgencias, int portaBase,
+                                @DefaultValue("localhost") List<String> hosts,
+                                @DefaultValue("data") String dataDir,
+                                @DefaultValue("") String tokenInterno) {
+
+    @ConstructorBinding
+    public AgenciaProperties {
+    }
+
+    /** Conveniencia (usada nos testes): tudo em localhost, dados em "data", sem token. */
+    public AgenciaProperties(int id, int totalAgencias, int portaBase) {
+        this(id, totalAgencias, portaBase, List.of("localhost"), "data", "");
+    }
 
     /**
      * Regra de particionamento: id_conta % numero_de_agencias.
@@ -29,9 +46,10 @@ public record AgenciaProperties(int id, int totalAgencias, int portaBase) {
         return (int) (idConta % totalAgencias);
     }
 
-    /** Sprint 3: URL base de uma agencia (as 3 rodam na mesma maquina; porta = portaBase + id). */
+    /** URL base de uma agencia. Com um unico host configurado, ele vale para todas. */
     public String urlDaAgencia(int idAgencia) {
-        return "http://localhost:" + (portaBase + idAgencia);
+        String host = idAgencia < hosts.size() ? hosts.get(idAgencia) : hosts.get(0);
+        return "http://" + host + ":" + (portaBase + idAgencia);
     }
 
     public boolean pertenceAEstaAgencia(long idConta) {

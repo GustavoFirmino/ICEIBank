@@ -49,6 +49,20 @@ if ($precisaEmpacotar) {
     }
 }
 
+# Sprint 4: as rotas internas exigem o mesmo TOKEN_INTERNO nas 3 agencias. Vale, nesta ordem: a variavel
+# de ambiente, o arquivo .env e, na falta dos dois, um segredo aleatorio valido so para esta execucao.
+if (-not $env:TOKEN_INTERNO) {
+    $arquivoEnv = Join-Path $raiz ".env"
+    if (Test-Path $arquivoEnv) {
+        $linha = Get-Content $arquivoEnv | Where-Object { $_ -match "^TOKEN_INTERNO=." } | Select-Object -First 1
+        if ($linha) { $env:TOKEN_INTERNO = $linha.Substring("TOKEN_INTERNO=".Length).Trim() }
+    }
+}
+if (-not $env:TOKEN_INTERNO) {
+    $env:TOKEN_INTERNO = [guid]::NewGuid().ToString("N")
+    Write-Host "TOKEN_INTERNO nao definido: gerado um segredo temporario (as janelas das agencias o herdam)."
+}
+
 foreach ($id in 0, 1, 2) {
     $porta = 4047 + $id
     $comando = "`$Host.UI.RawUI.WindowTitle = 'ICEIBank - Agencia $id (porta $porta)'; Set-Location '$agencia'; java -jar target\agencia-1.0.0.jar --spring.profiles.active=agencia$id"
