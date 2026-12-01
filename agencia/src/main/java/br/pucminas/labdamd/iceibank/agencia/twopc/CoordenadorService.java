@@ -11,6 +11,7 @@ import br.pucminas.labdamd.iceibank.agencia.common.exceptions.DadosInvalidosExce
 import br.pucminas.labdamd.iceibank.agencia.config.AgenciaProperties;
 import br.pucminas.labdamd.iceibank.agencia.eventlog.EventLogService;
 import br.pucminas.labdamd.iceibank.agencia.eventlog.TipoEvento;
+import br.pucminas.labdamd.iceibank.agencia.nuvem.EventosNuvem;
 import br.pucminas.labdamd.iceibank.agencia.persistencia.Dados;
 import br.pucminas.labdamd.iceibank.agencia.persistencia.EstadoDuravel;
 import jakarta.annotation.PostConstruct;
@@ -50,6 +51,7 @@ public class CoordenadorService {
     private final EventLogService eventLog;
     private final CanalEntreAgencias canal;
     private final FalhaInjetada falha;
+    private final EventosNuvem eventosNuvem;
     private final AtomicBoolean reentregando = new AtomicBoolean(false);
     private final ExecutorService executor = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "2pc-coordenador");
@@ -58,13 +60,15 @@ public class CoordenadorService {
     });
 
     public CoordenadorService(AgenciaProperties agencia, EstadoDuravel estado, RelogioVetorialService relogio,
-                              EventLogService eventLog, CanalEntreAgencias canal, FalhaInjetada falha) {
+                              EventLogService eventLog, CanalEntreAgencias canal, FalhaInjetada falha,
+                              EventosNuvem eventosNuvem) {
         this.agencia = agencia;
         this.estado = estado;
         this.relogio = relogio;
         this.eventLog = eventLog;
         this.canal = canal;
         this.falha = falha;
+        this.eventosNuvem = eventosNuvem;
     }
 
     private record Abertura(String txId, Mensagens.ResultadoTransferencia jaExistente) {
@@ -97,6 +101,8 @@ public class CoordenadorService {
                         ? TipoEvento.DOIS_PC_DECISAO_COMMIT : TipoEvento.DOIS_PC_DECISAO_ABORT,
                 relogio.eventoLocal(), null, Map.of("txId", txId));
         falha.falhar("coordenador-apos-decidir");
+        // notificacao para o comprovante: fora do caminho critico (nao bloqueia nem falha a transferencia)
+        eventosNuvem.publicarDecisao(estado.ler(d -> EventosNuvem.eventoDe(d.coordenacoes.get(txId), agencia.id())));
 
         // FASE 2: comunica a decisao a todos
         entregarATodos(txId);

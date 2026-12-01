@@ -1,0 +1,2 @@
+# scripts executados dentro de containers Linux precisam de fim de linha LF, mesmo no Windows
+*.sh text eol=lf

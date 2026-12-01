@@ -33,6 +33,12 @@ app:
 transferencia:
   protocolo: ${TRANSFERENCIA_PROTOCOLO:2pc}
 
+# Sprint 4 - Parte F: nuvem local. Com o topico vazio a agencia nao publica nada.
+nuvem:
+  sns-topic-arn: ${SNS_TOPIC_ARN:}
+  endpoint: ${AWS_ENDPOINT_URL:}
+  regiao: ${AWS_REGION:us-east-1}
+
 cors:
   allowed-origin: "http://localhost:5173"
 

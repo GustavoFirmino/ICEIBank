@@ -43,6 +43,9 @@ public enum TipoEvento {
 
     // Sprint 4: 2PC. Nos logs e no JSON aparecem com os nomes do roteiro ("2PC_..."), que o Java nao
     // aceita como identificador.
+    NUVEM_EVENTO_PUBLICADO,
+    NUVEM_PUBLICACAO_FALHOU,
+
     @JsonProperty("2PC_INICIO") DOIS_PC_INICIO,
     @JsonProperty("2PC_PREPARAR_ENVIADO") DOIS_PC_PREPARAR_ENVIADO,
     @JsonProperty("2PC_VOTO_SIM") DOIS_PC_VOTO_SIM,

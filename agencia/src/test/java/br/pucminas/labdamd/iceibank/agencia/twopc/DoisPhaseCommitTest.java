@@ -12,6 +12,9 @@ import br.pucminas.labdamd.iceibank.agencia.common.exceptions.SaldoInsuficienteE
 import br.pucminas.labdamd.iceibank.agencia.config.AgenciaProperties;
 import br.pucminas.labdamd.iceibank.agencia.conta.Conta;
 import br.pucminas.labdamd.iceibank.agencia.eventlog.EventLogService;
+import br.pucminas.labdamd.iceibank.agencia.nuvem.EventoTransferencia;
+import br.pucminas.labdamd.iceibank.agencia.nuvem.EventosNuvem;
+import br.pucminas.labdamd.iceibank.agencia.nuvem.PublicadorNuvem;
 import br.pucminas.labdamd.iceibank.agencia.persistencia.EstadoDuravel;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -39,6 +42,24 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class DoisPhaseCommitTest {
 
+    static class NuvemFalsa implements PublicadorNuvem {
+        volatile boolean foraDoAr;
+        final List<EventoTransferencia> publicados = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        @Override
+        public boolean ativo() {
+            return true;
+        }
+
+        @Override
+        public void publicar(EventoTransferencia evento) {
+            if (foraDoAr) {
+                throw new IllegalStateException("nuvem fora do ar");
+            }
+            publicados.add(evento);
+        }
+    }
+
     /** Faz o papel do halt(): interrompe a execucao no ponto exato da falha. */
     static class Queda extends Error {
     }
@@ -46,6 +67,7 @@ class DoisPhaseCommitTest {
     @TempDir
     Path pasta;
 
+    private final NuvemFalsa nuvem = new NuvemFalsa();
     private final Set<Integer> foraDoAr = ConcurrentHashMap.newKeySet();
     private final Agencia[] agencias = new Agencia[3];
 
@@ -69,7 +91,8 @@ class DoisPhaseCommitTest {
                 throw new Queda();
             });
             this.participante = new ParticipanteService(propriedades, estado, relogio, eventLog, canal, falha);
-            this.coordenador = new CoordenadorService(propriedades, estado, relogio, eventLog, canal, falha);
+            this.coordenador = new CoordenadorService(propriedades, estado, relogio, eventLog, canal, falha,
+                    new EventosNuvem(nuvem, eventLog, relogio));
             this.coordenador.recuperar(); // como no @PostConstruct de um processo que acabou de subir
         }
     }
@@ -410,6 +433,45 @@ class DoisPhaseCommitTest {
 
         reiniciar(LIDER, "coordenador-antes-de-decidir");
         rodadaDeTarefas();
+        conferirInvariante();
+    }
+
+    // ------------------------------------------------------------ nuvem (Parte F)
+
+    private static void esperar(java.util.function.BooleanSupplier condicao) throws InterruptedException {
+        long limite = System.currentTimeMillis() + 3000;
+        while (!condicao.getAsBoolean() && System.currentTimeMillis() < limite) {
+            Thread.sleep(10);
+        }
+        assertTrue(condicao.getAsBoolean(), "a condicao nao aconteceu no prazo");
+    }
+
+    @Test
+    void cadaTransferenciaDecididaGeraUmEventoInclusiveAbortada() throws Exception {
+        transferir(0, 1, 100, null);
+        transferir(0, 1, 99999, null);
+
+        esperar(() -> nuvem.publicados.size() == 2);
+
+        assertEquals("COMMIT", nuvem.publicados.get(0).resultado());
+        assertEquals("ABORT", nuvem.publicados.get(1).resultado());
+        assertEquals(100, nuvem.publicados.get(0).valor());
+        assertEquals(LIDER, nuvem.publicados.get(0).coordenador());
+    }
+
+    @Test
+    void comANuvemForaDoArATransferenciaConcluiNormalmente() throws Exception {
+        nuvem.foraDoAr = true;
+
+        assertEquals("COMMIT", transferir(0, 1, 100, null).resultado());
+
+        esperar(() -> {
+            try {
+                return registrou(LIDER, "NUVEM_PUBLICACAO_FALHOU");
+            } catch (IOException e) {
+                return false;
+            }
+        });
         conferirInvariante();
     }
 
