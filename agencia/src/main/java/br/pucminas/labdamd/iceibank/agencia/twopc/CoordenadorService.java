@@ -11,6 +11,7 @@ import br.pucminas.labdamd.iceibank.agencia.common.exceptions.DadosInvalidosExce
 import br.pucminas.labdamd.iceibank.agencia.config.AgenciaProperties;
 import br.pucminas.labdamd.iceibank.agencia.eventlog.EventLogService;
 import br.pucminas.labdamd.iceibank.agencia.eventlog.TipoEvento;
+import br.pucminas.labdamd.iceibank.agencia.nuvem.EventoTransferencia;
 import br.pucminas.labdamd.iceibank.agencia.nuvem.EventosNuvem;
 import br.pucminas.labdamd.iceibank.agencia.persistencia.Dados;
 import br.pucminas.labdamd.iceibank.agencia.persistencia.EstadoDuravel;
@@ -94,15 +95,18 @@ public class CoordenadorService {
                 .toList());
         falha.falhar("coordenador-antes-de-decidir");
 
-        // DECISAO: gravar em disco e o ponto sem volta da transacao
+        // DECISAO: gravar em disco e o ponto sem volta da transacao. O evento do comprovante vai junto (outbox).
         Decisao decisao = votos.stream().allMatch(v -> v.voto() == Voto.SIM) ? Decisao.COMMIT : Decisao.ABORT;
-        estado.alterar(dados -> decidir(dados, txId, decisao, votos));
+        EventoTransferencia evento = estado.transacao(dados -> {
+            decidir(dados, txId, decisao, votos);
+            return eventosNuvem.anotar(dados, dados.coordenacoes.get(txId), agencia.id());
+        });
         eventLog.registrar(decisao == Decisao.COMMIT
                         ? TipoEvento.DOIS_PC_DECISAO_COMMIT : TipoEvento.DOIS_PC_DECISAO_ABORT,
                 relogio.eventoLocal(), null, Map.of("txId", txId));
         falha.falhar("coordenador-apos-decidir");
         // notificacao para o comprovante: fora do caminho critico (nao bloqueia nem falha a transferencia)
-        eventosNuvem.publicarDecisao(estado.ler(d -> EventosNuvem.eventoDe(d.coordenacoes.get(txId), agencia.id())));
+        eventosNuvem.publicarDecisao(evento);
 
         // FASE 2: comunica a decisao a todos
         entregarATodos(txId);
@@ -246,6 +250,7 @@ public class CoordenadorService {
                 if (c.estado == Coordenacao.Estado.PREPARANDO) {
                     c.decisao = Decisao.ABORT;
                     c.estado = Coordenacao.Estado.DECIDIDA;
+                    eventosNuvem.anotar(d, c, agencia.id()); // publicado pela tarefa periodica
                     ids.add(c.txId);
                 }
             }

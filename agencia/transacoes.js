@@ -40,8 +40,12 @@ async function mostrar(id) {
     console.log(`  resposta ${resposta.status} (o token interno esta correto?)`);
     return;
   }
-  const { coordenacoes, participacoes, vetor } = await resposta.json();
+  const { coordenacoes, participacoes, vetor, eventosPendentesNaNuvem = [] } = await resposta.json();
   console.log(`  relogio vetorial: [${vetor.join(', ')}]`);
+  if (eventosPendentesNaNuvem.length) {
+    console.log(`  caixa de saida: ${eventosPendentesNaNuvem.length} evento(s) esperando a nuvem `
+      + `(${eventosPendentesNaNuvem.map((t) => t.slice(0, 8)).join(', ')})`);
+  }
   for (const c of coordenacoes) {
     const faltam = c.estado === 'DECIDIDA'
       ? ` (sem confirmacao: ${c.participantes.filter((p) => !p.confirmou).map((p) => `agencia ${p.agencia}`).join(', ')})`

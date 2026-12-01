@@ -7,6 +7,7 @@
 package br.pucminas.labdamd.iceibank.agencia.twopc;
 
 import br.pucminas.labdamd.iceibank.agencia.config.DoisPcProperties;
+import br.pucminas.labdamd.iceibank.agencia.nuvem.EventosNuvem;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,7 +18,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-/** As duas tarefas periodicas do 2PC: reentrega de decisoes (coordenador) e resolucao de duvida (participante). */
+/**
+ * Tarefas periodicas: reentrega de decisoes (coordenador), resolucao de duvida (participante) e envio da
+ * caixa de saida de eventos para a nuvem.
+ */
 @Component
 public class TarefasDoProtocolo {
 
@@ -26,15 +30,17 @@ public class TarefasDoProtocolo {
     private final ParticipanteService participante;
     private final CoordenadorService coordenador;
     private final DoisPcProperties propriedades;
-    // duas threads: um participante lento em uma tarefa nao pode atrasar a outra
-    private final ScheduledExecutorService agendador = Executors.newScheduledThreadPool(2, r -> {
+    private final EventosNuvem eventosNuvem;
+    // uma thread por tarefa: uma lenta (nuvem ou agencia fora) nao pode atrasar as outras
+    private final ScheduledExecutorService agendador = Executors.newScheduledThreadPool(3, r -> {
         Thread t = new Thread(r, "2pc-tarefas");
         t.setDaemon(true);
         return t;
     });
 
     public TarefasDoProtocolo(ParticipanteService participante, CoordenadorService coordenador,
-                              DoisPcProperties propriedades) {
+                              DoisPcProperties propriedades, EventosNuvem eventosNuvem) {
+        this.eventosNuvem = eventosNuvem;
         this.participante = participante;
         this.coordenador = coordenador;
         this.propriedades = propriedades;
@@ -47,6 +53,7 @@ public class TarefasDoProtocolo {
         }
         agendar(participante::resolverEmDuvida, "resolucao de duvida");
         agendar(coordenador::reentregarPendentes, "reentrega");
+        agendar(eventosNuvem::despacharPendentes, "envio para a nuvem");
     }
 
     private void agendar(Runnable tarefa, String nome) {

@@ -10,18 +10,33 @@ import br.pucminas.labdamd.iceibank.agencia.clock.RelogioVetorialService;
 import br.pucminas.labdamd.iceibank.agencia.eventlog.EventLogService;
 import br.pucminas.labdamd.iceibank.agencia.eventlog.TipoEvento;
 import br.pucminas.labdamd.iceibank.agencia.persistencia.Dados;
+import br.pucminas.labdamd.iceibank.agencia.persistencia.EstadoDuravel;
 import br.pucminas.labdamd.iceibank.agencia.twopc.Coordenacao;
 import br.pucminas.labdamd.iceibank.agencia.twopc.Operacao;
 import jakarta.annotation.PreDestroy;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Notifica a nuvem do resultado de cada transferencia decidida. FORA do caminho critico do 2PC: roda em
- * outra thread, e uma falha so vira uma linha no log (a transferencia nao e afetada).
+ * Notifica a nuvem do resultado de cada transferencia decidida. FORA do caminho critico do 2PC: a
+ * publicacao roda em outra thread, e uma falha nao afeta a transferencia.
+ *
+ * Funcionalidade adicional do Sprint 4 - PADRAO OUTBOX (nuvem.outbox=true, o padrao): o evento e
+ * gravado no estado duravel NA MESMA escrita atomica que grava a decisao ("caixa de saida"). So sai de
+ * la depois que a nuvem o aceitar. Assim, se a coordenadora cair entre decidir e publicar, ou se a
+ * nuvem estiver fora do ar, o comprovante nao se perde: e publicado depois. A entrega passa a ser
+ * "pelo menos uma vez" (pode repetir se a agencia cair entre publicar e apagar), e por isso a Lambda
+ * e idempotente.
+ *
+ * Com nuvem.outbox=false vale o comportamento do roteiro ("melhor esforco"): falhou, perdeu.
  */
 @Component
 public class EventosNuvem {
@@ -29,40 +44,82 @@ public class EventosNuvem {
     private final PublicadorNuvem publicador;
     private final EventLogService eventLog;
     private final RelogioVetorialService relogio;
+    private final EstadoDuravel estado;
+    private final boolean outbox;
+    private final Set<String> falhaJaAvisada = ConcurrentHashMap.newKeySet();
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "nuvem");
         t.setDaemon(true);
         return t;
     });
 
-    public EventosNuvem(PublicadorNuvem publicador, EventLogService eventLog, RelogioVetorialService relogio) {
+    public EventosNuvem(PublicadorNuvem publicador, EventLogService eventLog, RelogioVetorialService relogio,
+                        EstadoDuravel estado, @Value("${nuvem.outbox:true}") boolean outbox) {
         this.publicador = publicador;
         this.eventLog = eventLog;
         this.relogio = relogio;
+        this.estado = estado;
+        this.outbox = outbox;
     }
 
-    public static EventoTransferencia eventoDe(Coordenacao c, int coordenador) {
+    private static EventoTransferencia eventoDe(Coordenacao c, int coordenador) {
         Operacao debito = c.operacaoDo(Operacao.Tipo.DEBITO);
         Operacao credito = c.operacaoDo(Operacao.Tipo.CREDITO);
         return new EventoTransferencia(c.txId, c.decisao.name(), debito.idConta(), credito.idConta(),
                 debito.valor(), coordenador, Instant.now().toString());
     }
 
-    /** Chamado logo depois de a decisao estar gravada. Nao bloqueia e nunca lanca excecao. */
+    /**
+     * Chamado DENTRO da transacao que grava a decisao: poe o evento na caixa de saida, de forma que
+     * decisao e evento vao para o disco juntos.
+     *
+     * @return o evento (para a publicacao imediata), ou null se a agencia nao usa a nuvem
+     */
+    public EventoTransferencia anotar(Dados dados, Coordenacao coordenacao, int coordenador) {
+        if (!publicador.ativo()) {
+            return null;
+        }
+        EventoTransferencia evento = eventoDe(coordenacao, coordenador);
+        if (outbox) {
+            dados.outbox.put(evento.txId(), evento);
+        }
+        return evento;
+    }
+
+    /** Chamado depois de a decisao estar gravada. Nao bloqueia e nunca lanca excecao. */
     public void publicarDecisao(EventoTransferencia evento) {
-        if (publicador.ativo()) {
-            executor.execute(() -> tentarPublicar(evento));
+        if (evento == null) {
+            return;
+        }
+        executor.execute(outbox ? this::despacharPendentes : () -> tentarPublicar(evento));
+    }
+
+    /** Esvazia a caixa de saida, na ordem das decisoes. Se a nuvem falhar, para e tenta depois. */
+    public synchronized void despacharPendentes() {
+        if (!publicador.ativo() || !outbox) {
+            return;
+        }
+        List<EventoTransferencia> pendentes = estado.ler(d -> List.copyOf(d.outbox.values()));
+        for (EventoTransferencia evento : pendentes) {
+            if (!tentarPublicar(evento)) {
+                return;
+            }
+            estado.alterar(d -> d.outbox.remove(evento.txId()));
         }
     }
 
-    boolean tentarPublicar(EventoTransferencia evento) {
+    private boolean tentarPublicar(EventoTransferencia evento) {
         try {
             publicador.publicar(evento);
         } catch (RuntimeException erro) {
-            eventLog.registrar(TipoEvento.NUVEM_PUBLICACAO_FALHOU, relogio.eventoLocal(), null,
-                    Map.of("txId", evento.txId(), "erro", erro.getClass().getSimpleName()));
+            if (falhaJaAvisada.add(evento.txId())) { // um aviso por evento, nao a cada nova tentativa
+                eventLog.registrar(TipoEvento.NUVEM_PUBLICACAO_FALHOU, relogio.eventoLocal(), null,
+                        Map.of("txId", evento.txId(), "erro", erro.getClass().getSimpleName(),
+                                "guardadoNaCaixaDeSaida", outbox));
+            }
             return false;
         }
+        falhaJaAvisada.remove(evento.txId());
         eventLog.registrar(TipoEvento.NUVEM_EVENTO_PUBLICADO, relogio.eventoLocal(), null,
                 Map.of("txId", evento.txId()));
         return true;

@@ -68,6 +68,7 @@ class DoisPhaseCommitTest {
     Path pasta;
 
     private final NuvemFalsa nuvem = new NuvemFalsa();
+    private boolean usarOutbox = true;
     private final Set<Integer> foraDoAr = ConcurrentHashMap.newKeySet();
     private final Agencia[] agencias = new Agencia[3];
 
@@ -77,6 +78,7 @@ class DoisPhaseCommitTest {
         final EventLogService eventLog;
         final ParticipanteService participante;
         final CoordenadorService coordenador;
+        final EventosNuvem eventosNuvem;
 
         Agencia(int id, String pontoDeFalha) {
             this.id = id;
@@ -92,7 +94,7 @@ class DoisPhaseCommitTest {
             });
             this.participante = new ParticipanteService(propriedades, estado, relogio, eventLog, canal, falha);
             this.coordenador = new CoordenadorService(propriedades, estado, relogio, eventLog, canal, falha,
-                    new EventosNuvem(nuvem, eventLog, relogio));
+                    eventosNuvem = new EventosNuvem(nuvem, eventLog, relogio, estado, usarOutbox));
             this.coordenador.recuperar(); // como no @PostConstruct de um processo que acabou de subir
         }
     }
@@ -473,6 +475,68 @@ class DoisPhaseCommitTest {
             }
         });
         conferirInvariante();
+    }
+
+    // ------------------------------------------------------------ outbox (funcionalidade adicional)
+
+    private int pendentesNaCaixa() {
+        return agencias[LIDER].estado.ler(d -> d.outbox.size());
+    }
+
+    @Test
+    void eventoNaoSePerdeSeACoordenadoraCaiEntreDecidirEPublicar() {
+        reiniciar(LIDER, "coordenador-apos-decidir");
+        assertThrows(Queda.class, () -> transferir(0, 1, 100, null));
+        assertTrue(nuvem.publicados.isEmpty());
+
+        reiniciar(LIDER, "coordenador-apos-decidir");
+        assertEquals(1, pendentesNaCaixa(), "o evento foi gravado junto com a decisao");
+        agencias[LIDER].eventosNuvem.despacharPendentes();
+
+        assertEquals(1, nuvem.publicados.size());
+        assertEquals("COMMIT", nuvem.publicados.get(0).resultado());
+        assertEquals(0, pendentesNaCaixa());
+    }
+
+    @Test
+    void comANuvemForaOEventoEsperaNaCaixaESaiUmaVezQuandoElaVolta() {
+        nuvem.foraDoAr = true;
+        transferir(0, 1, 100, null);
+        agencias[LIDER].eventosNuvem.despacharPendentes();
+        agencias[LIDER].eventosNuvem.despacharPendentes();
+        assertEquals(1, pendentesNaCaixa());
+
+        nuvem.foraDoAr = false;
+        agencias[LIDER].eventosNuvem.despacharPendentes();
+        agencias[LIDER].eventosNuvem.despacharPendentes();
+
+        assertEquals(1, nuvem.publicados.size());
+        assertEquals(0, pendentesNaCaixa());
+    }
+
+    @Test
+    void abortoPresumidoTambemGeraEventoDeComprovante() {
+        reiniciar(LIDER, "coordenador-antes-de-decidir");
+        assertThrows(Queda.class, () -> transferir(0, 1, 100, null));
+
+        reiniciar(LIDER, "coordenador-antes-de-decidir");
+        agencias[LIDER].eventosNuvem.despacharPendentes();
+
+        assertEquals("ABORT", nuvem.publicados.get(0).resultado());
+    }
+
+    @Test
+    void semOutboxOEventoSePerdeQuandoACoordenadoraCai() {
+        usarOutbox = false; // o comportamento do roteiro, para comparacao
+        reiniciar(LIDER, "coordenador-apos-decidir");
+        assertThrows(Queda.class, () -> transferir(0, 1, 100, null));
+
+        reiniciar(LIDER, "coordenador-apos-decidir");
+        agencias[LIDER].eventosNuvem.despacharPendentes();
+        rodadaDeTarefas();
+
+        assertTrue(nuvem.publicados.isEmpty());
+        assertEquals(900, saldo(0), "a transferencia se completa; so o comprovante se perde");
     }
 
     // ------------------------------------------------------------ concorrencia

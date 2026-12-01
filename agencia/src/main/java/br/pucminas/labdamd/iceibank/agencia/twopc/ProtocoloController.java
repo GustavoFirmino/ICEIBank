@@ -74,6 +74,7 @@ public class ProtocoloController {
             corpo.put("coordenacoes", dados.coordenacoes.values());
             corpo.put("participacoes", dados.participacoes.values());
             corpo.put("vetor", relogio.valorAtual());
+            corpo.put("eventosPendentesNaNuvem", dados.outbox.keySet());
             return objectMapper.valueToTree(corpo);
         });
     }

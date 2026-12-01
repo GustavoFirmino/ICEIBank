@@ -7,6 +7,7 @@
 package br.pucminas.labdamd.iceibank.agencia.persistencia;
 
 import br.pucminas.labdamd.iceibank.agencia.conta.Conta;
+import br.pucminas.labdamd.iceibank.agencia.nuvem.EventoTransferencia;
 import br.pucminas.labdamd.iceibank.agencia.twopc.Coordenacao;
 import br.pucminas.labdamd.iceibank.agencia.twopc.Participacao;
 
@@ -28,6 +29,9 @@ public class Dados {
 
     /** 2PC: transacoes que se sabe abortadas - um "preparar" atrasado delas vota NAO. */
     public Set<String> abortadas = new LinkedHashSet<>();
+
+    /** Funcionalidade adicional (outbox): eventos de comprovante que a nuvem ainda nao aceitou. */
+    public Map<String, EventoTransferencia> outbox = new LinkedHashMap<>();
 
     /** Sprint 2: idMensagem dos creditos remotos ja aplicados (idempotencia do consumidor). */
     public Set<String> mensagensAplicadas = new LinkedHashSet<>();
