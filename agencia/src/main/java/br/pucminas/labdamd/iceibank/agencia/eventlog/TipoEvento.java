@@ -6,6 +6,8 @@
  */
 package br.pucminas.labdamd.iceibank.agencia.eventlog;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 public enum TipoEvento {
     CRIACAO_CONTA,
     DEPOSITO,
@@ -37,5 +39,27 @@ public enum TipoEvento {
     LIDER_NAO_RESPONDEU,
     LIDER_MENOR_REJEITADO,
     /** Sprint 3 (offline-first): operacao feita offline pelo app foi aplicada na sincronizacao. */
-    SINCRONIZACAO_OFFLINE
+    SINCRONIZACAO_OFFLINE,
+
+    // Sprint 4: 2PC. Nos logs e no JSON aparecem com os nomes do roteiro ("2PC_..."), que o Java nao
+    // aceita como identificador.
+    @JsonProperty("2PC_INICIO") DOIS_PC_INICIO,
+    @JsonProperty("2PC_PREPARAR_ENVIADO") DOIS_PC_PREPARAR_ENVIADO,
+    @JsonProperty("2PC_VOTO_SIM") DOIS_PC_VOTO_SIM,
+    @JsonProperty("2PC_VOTO_NAO") DOIS_PC_VOTO_NAO,
+    @JsonProperty("2PC_VOTO_TIMEOUT") DOIS_PC_VOTO_TIMEOUT,
+    @JsonProperty("2PC_DECISAO_COMMIT") DOIS_PC_DECISAO_COMMIT,
+    @JsonProperty("2PC_DECISAO_ABORT") DOIS_PC_DECISAO_ABORT,
+    @JsonProperty("2PC_DECISAO_ENVIADA") DOIS_PC_DECISAO_ENVIADA,
+    @JsonProperty("2PC_COMMIT_APLICADO") DOIS_PC_COMMIT_APLICADO,
+    @JsonProperty("2PC_ABORT_APLICADO") DOIS_PC_ABORT_APLICADO,
+    @JsonProperty("2PC_CONCLUIDA") DOIS_PC_CONCLUIDA,
+    @JsonProperty("2PC_ABORTO_PRESUMIDO") DOIS_PC_ABORTO_PRESUMIDO,
+    @JsonProperty("2PC_RESOLVIDA_POR_CONSULTA") DOIS_PC_RESOLVIDA_POR_CONSULTA,
+    @JsonProperty("2PC_BLOQUEADA_AGUARDANDO_COORDENADOR") DOIS_PC_BLOQUEADA_AGUARDANDO_COORDENADOR;
+
+    @Override
+    public String toString() {
+        return name().replaceFirst("^DOIS_PC_", "2PC_");
+    }
 }

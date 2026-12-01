@@ -7,6 +7,8 @@
 package br.pucminas.labdamd.iceibank.agencia.persistencia;
 
 import br.pucminas.labdamd.iceibank.agencia.conta.Conta;
+import br.pucminas.labdamd.iceibank.agencia.twopc.Coordenacao;
+import br.pucminas.labdamd.iceibank.agencia.twopc.Participacao;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -17,6 +19,15 @@ import java.util.Set;
 public class Dados {
 
     public Map<Long, Conta> contas = new LinkedHashMap<>();
+
+    /** 2PC: chave "txId:TIPO" (a mesma agencia pode participar duas vezes da mesma transacao). */
+    public Map<String, Participacao> participacoes = new LinkedHashMap<>();
+
+    /** 2PC: transacoes que esta agencia coordena. */
+    public Map<String, Coordenacao> coordenacoes = new LinkedHashMap<>();
+
+    /** 2PC: transacoes que se sabe abortadas - um "preparar" atrasado delas vota NAO. */
+    public Set<String> abortadas = new LinkedHashSet<>();
 
     /** Sprint 2: idMensagem dos creditos remotos ja aplicados (idempotencia do consumidor). */
     public Set<String> mensagensAplicadas = new LinkedHashSet<>();
