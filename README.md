@@ -58,7 +58,7 @@ ICEIBank/
 ├── demo-sprint3.ps1       Cenários reais do Sprint 3 + geração dos prints do backend
 ├── demo-auth.ps1          Mostra os 3 cenários de JWT (sem token / válido / expirado)
 ├── gravacao/              Ferramentas (Node + ffmpeg) que gravaram os vídeos dos Sprints 2 e 3
-├── videos/                Vídeos finais legendados dos Sprints 2 e 3 (o do Sprint 1 está na release)
+├── videos/                Vídeos finais legendados dos Sprints 2, 3 e 4 (o do Sprint 1 está na release)
 ├── RESPOSTAS.md           Respostas às perguntas de reflexão dos roteiros (Sprints 1, 2 e 3)
 ├── FLUXO-DE-EXECUCAO.md   Atividade de recapitulação (mensageria, Pub/Sub e relógio vetorial)
 └── README.md
@@ -418,7 +418,7 @@ Abra `http://localhost:5173`, escolha a agência de entrada e faça login com `g
 
 ## Vídeos de apresentação
 
-- **Sprint 2** e **Sprint 3** (legendados, sem áudio): [`videos/ICEIBank-sprint2.mp4`](videos/ICEIBank-sprint2.mp4) e [`videos/ICEIBank-sprint3.mp4`](videos/ICEIBank-sprint3.mp4).
+- **Sprint 2**, **Sprint 3** e **Sprint 4** (legendados, sem áudio): [`videos/ICEIBank-sprint2.mp4`](videos/ICEIBank-sprint2.mp4), [`videos/ICEIBank-sprint3.mp4`](videos/ICEIBank-sprint3.mp4) e [`videos/ICEIBank-sprint4.mp4`](videos/ICEIBank-sprint4.mp4) (com a legenda também em [`.srt`](videos/ICEIBank-sprint4.srt)). O da Sprint 4 mostra o código de cada parte, onde fica e quem o chama.
 - **Sprint 1:**
 
 Funcionalidades e principais decisões do projeto (≈10 min), gravado em 07/09/2026: **[assistir / baixar](https://github.com/GustavoFirmino/ICEIBank/releases/download/v1.0-sprint1/iceibank-sprint1-apresentacao.mp4)** — publicado como asset da release [`v1.0-sprint1`](https://github.com/GustavoFirmino/ICEIBank/releases/tag/v1.0-sprint1) (o arquivo passa do limite de 100 MB do Git, por isso não está dentro do repositório).
