@@ -19,4 +19,9 @@ Observações sobre os comandos que aparecem nas imagens:
 | `falha-coordenador.png` | a líder cai antes de decidir; ao voltar, aborto presumido (cenário 3) |
 | `bloqueio.png` | o bloqueio do 2PC: reserva presa, saque recusado, `2PC_BLOQUEADA_AGUARDANDO_COORDENADOR` (cenário 5) |
 | `transacoes-js.png` | a saída de `node agencia\transacoes.js` durante o bloqueio |
+| `localstack-saude.png` | o LocalStack no ar, com SNS, SQS, Lambda, S3, DynamoDB e API Gateway disponíveis, e os recursos criados pelo `localstack/init.sh` (2 Lambdas em Java 17, tópico, fila, tabela) |
+| `comprovante-s3-dynamo.png` | uma transferência concluída e outra abortada geram comprovante: o objeto no S3 e o registro no DynamoDB, produzidos pela Lambda `gerar-comprovante` |
+| `api-comprovante.png` | consulta do comprovante pelo `txId` no API Gateway (Lambda `consultar-comprovante`): 200 com o comprovante e 404 para um `txId` inexistente |
+| `nuvem-fora-do-ar.png` | com o LocalStack parado a transferência conclui normalmente; a falha da nuvem é registrada e o evento fica na caixa de saída (outbox) |
+| `outbox-apos-volta.png` | funcionalidade adicional: o LocalStack volta e o comprovante daquela transferência passa a existir, entregue a partir da caixa de saída |
 | `cenarios-docker.txt` | relatório completo dos 5 cenários (`node testes-sistema\cenarios-2pc.js --modo=docker`), com o invariante verificado |

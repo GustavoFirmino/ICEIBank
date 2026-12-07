@@ -40,6 +40,8 @@ nuvem:
   regiao: ${AWS_REGION:us-east-1}
   # padrao outbox: guarda o evento junto da decisao e so o apaga quando a nuvem aceitar
   outbox: ${NUVEM_OUTBOX:true}
+  # espera depois de uma falha da nuvem, antes de esvaziar a caixa de saida (ver EventosNuvem)
+  estabilizacao-ms: ${NUVEM_ESTABILIZACAO_MS:15000}
 
 cors:
   allowed-origin: "http://localhost:5173"
@@ -54,7 +56,9 @@ server:
 # RabbitMQ local do Docker (.\iniciar-rabbitmq.ps1). Igual nas 3 agencias.
 spring:
   rabbitmq:
-    uri: ${RABBITMQ_URL:amqp://guest:guest@localhost:5672/}
+    # "addresses" aceita a URL amqp:// completa (usuario, senha e vhost). Antes estava "uri", que nao e uma propriedade
+    # do Spring Boot: a variavel RABBITMQ_URL era ignorada e as agencias so achavam um RabbitMQ em localhost.
+    addresses: ${RABBITMQ_URL:amqp://guest:guest@localhost:5672/}
     # confirmacao do broker: "publicada" so vale depois que o RabbitMQ aceitou a mensagem
     publisher-confirm-type: correlated
     # broker inalcancavel nao pode prender a thread HTTP por 60 s (padrao): falha rapido e estorna

@@ -17,6 +17,8 @@ x-agencia-ambiente: &comum
   SNS_TOPIC_ARN: ${SNS_TOPIC_ARN:-}
   # funcionalidade adicional (outbox); "false" volta ao envio de melhor esforco
   NUVEM_OUTBOX: ${NUVEM_OUTBOX:-true}
+  # 2pc (padrao) ou mensageria (o fluxo do Sprint 2, pelo RabbitMQ)
+  TRANSFERENCIA_PROTOCOLO: ${TRANSFERENCIA_PROTOCOLO:-2pc}
 
 x-agencia: &agencia
   image: iceibank-agencia

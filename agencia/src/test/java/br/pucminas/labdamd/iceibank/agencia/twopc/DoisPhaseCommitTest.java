@@ -69,6 +69,7 @@ class DoisPhaseCommitTest {
 
     private final NuvemFalsa nuvem = new NuvemFalsa();
     private boolean usarOutbox = true;
+    private long estabilizacaoNuvemMs = 0;
     private final Set<Integer> foraDoAr = ConcurrentHashMap.newKeySet();
     private final Agencia[] agencias = new Agencia[3];
 
@@ -94,7 +95,8 @@ class DoisPhaseCommitTest {
             });
             this.participante = new ParticipanteService(propriedades, estado, relogio, eventLog, canal, falha);
             this.coordenador = new CoordenadorService(propriedades, estado, relogio, eventLog, canal, falha,
-                    eventosNuvem = new EventosNuvem(nuvem, eventLog, relogio, estado, usarOutbox));
+                    eventosNuvem = new EventosNuvem(nuvem, eventLog, relogio, estado, usarOutbox,
+                            estabilizacaoNuvemMs));
             this.coordenador.recuperar(); // como no @PostConstruct de um processo que acabou de subir
         }
     }
@@ -512,6 +514,21 @@ class DoisPhaseCommitTest {
 
         assertEquals(1, nuvem.publicados.size());
         assertEquals(0, pendentesNaCaixa());
+    }
+
+    @Test
+    void depoisDeUmaFalhaOSistemaEsperaAEstabilizacaoAntesDeEsvaziarACaixa() {
+        estabilizacaoNuvemMs = 60_000; // a nuvem volta de uma queda: da tempo da infraestrutura ficar completa
+        reiniciar(LIDER, null);
+        nuvem.foraDoAr = true;
+        transferir(0, 1, 100, null);
+        agencias[LIDER].eventosNuvem.despacharPendentes(); // falha e arma a espera
+        nuvem.foraDoAr = false;
+
+        agencias[LIDER].eventosNuvem.despacharPendentes(); // ainda dentro da espera: nao publica
+
+        assertTrue(nuvem.publicados.isEmpty());
+        assertEquals(1, pendentesNaCaixa());
     }
 
     @Test

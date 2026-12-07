@@ -14,9 +14,11 @@ PAPEL=arn:aws:iam::$CONTA:role/lambda-role
 JAR=fileb:///serverless/comprovantes.jar
 PACOTE=br.pucminas.labdamd.iceibank.serverless
 
-echo "Topico SNS, fila SQS e a inscricao entre eles..."
-awslocal sns create-topic --name iceibank-transferencias-concluidas
+echo "Fila SQS, topico SNS e a inscricao entre eles..."
+# a fila vem ANTES do topico e a inscricao logo depois: um topico sem assinantes aceita a mensagem e a descarta,
+# entao a janela entre criar o topico e inscrever a fila precisa ser a menor possivel
 awslocal sqs create-queue --queue-name comprovantes
+awslocal sns create-topic --name iceibank-transferencias-concluidas
 awslocal sns subscribe \
   --topic-arn arn:aws:sns:$REGIAO:$CONTA:iceibank-transferencias-concluidas \
   --protocol sqs \

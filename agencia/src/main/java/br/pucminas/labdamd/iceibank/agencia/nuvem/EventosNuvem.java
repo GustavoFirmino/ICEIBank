@@ -53,13 +53,24 @@ public class EventosNuvem {
         return t;
     });
 
+    private final long estabilizacaoMs;
+    private volatile long proximaTentativaEm = 0;
+
+    /**
+     * @param estabilizacaoMs depois de uma falha, o despachante espera este tempo antes de tentar de novo.
+     *        Quando a nuvem volta de uma queda, o topico pode existir um instante antes de a fila estar
+     *        inscrita nele (e um topico sem assinantes aceita a mensagem e a descarta); a espera da tempo de a
+     *        infraestrutura ficar completa antes de a caixa de saida ser esvaziada.
+     */
     public EventosNuvem(PublicadorNuvem publicador, EventLogService eventLog, RelogioVetorialService relogio,
-                        EstadoDuravel estado, @Value("${nuvem.outbox:true}") boolean outbox) {
+                        EstadoDuravel estado, @Value("${nuvem.outbox:true}") boolean outbox,
+                        @Value("${nuvem.estabilizacao-ms:15000}") long estabilizacaoMs) {
         this.publicador = publicador;
         this.eventLog = eventLog;
         this.relogio = relogio;
         this.estado = estado;
         this.outbox = outbox;
+        this.estabilizacaoMs = estabilizacaoMs;
     }
 
     private static EventoTransferencia eventoDe(Coordenacao c, int coordenador) {
@@ -96,7 +107,7 @@ public class EventosNuvem {
 
     /** Esvazia a caixa de saida, na ordem das decisoes. Se a nuvem falhar, para e tenta depois. */
     public synchronized void despacharPendentes() {
-        if (!publicador.ativo() || !outbox) {
+        if (!publicador.ativo() || !outbox || System.currentTimeMillis() < proximaTentativaEm) {
             return;
         }
         List<EventoTransferencia> pendentes = estado.ler(d -> List.copyOf(d.outbox.values()));
@@ -112,6 +123,7 @@ public class EventosNuvem {
         try {
             publicador.publicar(evento);
         } catch (RuntimeException erro) {
+            proximaTentativaEm = System.currentTimeMillis() + estabilizacaoMs;
             if (falhaJaAvisada.add(evento.txId())) { // um aviso por evento, nao a cada nova tentativa
                 eventLog.registrar(TipoEvento.NUVEM_PUBLICACAO_FALHOU, relogio.eventoLocal(), null,
                         Map.of("txId", evento.txId(), "erro", erro.getClass().getSimpleName(),

@@ -92,6 +92,8 @@ node testes-sistema\cenarios-2pc.js --modo=docker
 
 Dentro da rede do compose as agências escutam em 4000–4002; na máquina elas aparecem em **4047–4049** (4000 + OFFSET 47), as portas que o frontend e o app já usam. Sem Docker, `.\iniciar-agencias.ps1` continua funcionando.
 
+**Como foi verificado (06/12/2026):** `docker compose up --build` do zero (Docker Engine no Ubuntu do WSL, sem Docker Desktop); os 5 cenários de falha com o invariante conferido (`evidencias/sprint4/cenarios-docker.txt`); a regressão de JWT, mensageria, Bully e offline-first (`testes-sistema/regressao-sprint2.js`); o frontend web fazendo uma transferência por 2PC e mostrando o motivo de um aborto; e 155 testes do backend, 5 das Lambdas e 13 do app. As capturas de tela estão em [`evidencias/sprint4/`](evidencias/sprint4). Com o Docker dentro do WSL, rode os scripts com `$env:DOCKER = "wsl docker"`, e mantenha uma janela com `wsl sleep infinity` aberta (o WSL se desliga sozinho quando fica ocioso e derrubaria os containers).
+
 ## Sprint 3 — escopo
 
 - **Algoritmo de Bully** nas 3 agências: mensagens de eleição e de coordenador (`POST /bully/eleicao`, `POST /bully/coordenador`, `GET /bully/lider`, rotas públicas). A agência ativa de maior ID é sempre a líder; a eleição roda em outra thread para a resposta HTTP não estourar o timeout de quem perguntou.
