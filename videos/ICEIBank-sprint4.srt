@@ -1,0 +1,207 @@
+1
+00:00:00,000 --> 00:00:08,400
+Sprint 4 do ICEIBank: transferências atômicas entre agências, estado em disco, containers e comprovantes na nuvem.
+
+2
+00:00:08,400 --> 00:00:16,933
+Até a Sprint 3, uma transferência entre agências usava mensagens e podia ficar pela metade se alguma agência caísse.
+
+3
+00:00:16,933 --> 00:00:25,267
+Agora ela usa Two-Phase Commit: a líder pergunta (fase 1), decide e avisa (fase 2). Ou todas aplicam, ou nenhuma.
+
+4
+00:00:25,267 --> 00:00:32,800
+Cada agência guarda o estado em disco, num volume, e as rotas entre agências exigem um token interno.
+
+5
+00:00:32,800 --> 00:00:39,800
+Tudo sobe com docker compose. Depois da decisão, um evento gera o comprovante na nuvem local.
+
+6
+00:00:39,800 --> 00:00:46,400
+transacao() aplica a mudança em memória e grava no disco antes de devolver o resultado.
+
+7
+00:00:46,400 --> 00:00:53,333
+Se algo falhar no meio, desfazer() recarrega o último estado gravado: nada fica pela metade.
+
+8
+00:00:53,333 --> 00:00:60,000
+A gravação é atômica: escreve num arquivo temporário, força o fsync e só então renomeia.
+
+9
+00:00:60,000 --> 00:01:08,000
+Se a agência cair a qualquer momento, o arquivo antigo ou o novo está inteiro. Nunca um arquivo pela metade.
+
+10
+00:01:08,000 --> 00:01:16,467
+Na prática: uma conta criada continua lá depois de reiniciar os containers, porque o estado fica no volume dados-N.
+
+11
+00:01:16,467 --> 00:01:23,400
+As rotas internas, 2PC e Bully, só aceitam chamadas com o cabeçalho x-token-interno correto.
+
+12
+00:01:23,400 --> 00:01:30,933
+A comparação é em tempo constante, para o tempo de resposta não revelar quantos caracteres acertaram.
+
+13
+00:01:30,933 --> 00:01:38,600
+Sem token ou com token errado: 401. Só GET /bully/lider continua público. O JWT dos clientes não mudou.
+
+14
+00:01:38,600 --> 00:01:45,467
+Aqui: rota interna sem token devolve 401; com token, 200; e o líder do Bully segue público.
+
+15
+00:01:45,467 --> 00:01:53,333
+O caminho de uma transferência: o controller chama o serviço distribuído, que descobre a líder pelo Bully.
+
+16
+00:01:53,333 --> 00:02:01,333
+A líder executa coordenar(), que chama as agências em /2pc/preparar. Cada uma vota pelo ParticipanteService.
+
+17
+00:02:01,333 --> 00:02:08,467
+A decisão volta por /2pc/decidir, e cada participante aplica ou descarta o que tinha reservado.
+
+18
+00:02:08,467 --> 00:02:16,133
+Fase 1: a líder pede o voto de todos em paralelo, com timeout de 2 s. Quem não responde conta como NÃO.
+
+19
+00:02:16,133 --> 00:02:22,733
+Antes de decidir, um ponto de falha injetada permite derrubar a líder aqui, nos testes.
+
+20
+00:02:22,733 --> 00:02:30,733
+A decisão é gravada em disco antes de ser comunicada. Esse é o ponto sem volta. O evento da nuvem vai junto.
+
+21
+00:02:30,733 --> 00:02:38,800
+Só depois vem a fase 2: entregar COMMIT ou ABORT a todos. A publicação na nuvem fica fora do caminho crítico.
+
+22
+00:02:38,800 --> 00:02:46,533
+Transferência concluída: 200 COMMIT, e os logs mostram votos SIM, decisão e aplicação nas três agências.
+
+23
+00:02:46,533 --> 00:02:55,133
+Quando uma agência vota NÃO, saldo insuficiente ou conta inexistente, tudo aborta: 422 e os saldos ficam inalterados.
+
+24
+00:02:55,133 --> 00:03:03,200
+O participante só vota SIM se tiver certeza de que conseguirá aplicar. Votar duas vezes devolve o mesmo voto.
+
+25
+00:03:03,200 --> 00:03:11,000
+Ele recusa se a transação já foi abortada, se a conta não existe aqui ou se o saldo disponível não cobre.
+
+26
+00:03:11,000 --> 00:03:18,667
+Votando SIM, ele reserva o valor: o dinheiro fica travado, mas ainda não saiu. A promessa vai ao disco.
+
+27
+00:03:18,667 --> 00:03:24,800
+Quem votou SIM e não recebeu a decisão está em dúvida: não pode decidir sozinho.
+
+28
+00:03:24,800 --> 00:03:31,000
+Uma tarefa agendada pergunta à coordenadora a cada 3 segundos, até ela responder.
+
+29
+00:03:31,000 --> 00:03:37,400
+Se a líder cair e voltar, as transações que estavam na fase 1 nunca tiveram decisão.
+
+30
+00:03:37,400 --> 00:03:44,000
+Elas são abortadas: é o aborto presumido. Isso é seguro, porque ninguém recebeu COMMIT.
+
+31
+00:03:44,000 --> 00:03:50,467
+Para testar as falhas, a agência pode cair de propósito num ponto exato do protocolo.
+
+32
+00:03:50,467 --> 00:03:58,933
+Um arquivo marcador garante que cai só uma vez. Depois o Docker reinicia o container e a recuperação entra em ação.
+
+33
+00:03:58,933 --> 00:04:06,733
+Cenário 2: a agência cai depois de votar SIM, volta, fica em dúvida, consulta a líder e descobre o ABORT.
+
+34
+00:04:06,733 --> 00:04:14,333
+Cenário 3: a líder cai antes de decidir. Ao voltar, aborta presumidamente e as reservas são liberadas.
+
+35
+00:04:14,333 --> 00:04:22,467
+Cenário 5: o limite do 2PC. Sem a líder, a reserva fica presa e a agência avisa que está bloqueada aguardando.
+
+36
+00:04:22,467 --> 00:04:30,467
+Cada agência é um container com volume próprio, reinício automático e o token interno vindo do arquivo .env.
+
+37
+00:04:30,467 --> 00:04:36,267
+O LocalStack fica num profile à parte, que só sobe quando a nuvem é pedida.
+
+38
+00:04:36,267 --> 00:04:42,600
+As três agências e o RabbitMQ no ar, subidos do zero com docker compose up --build.
+
+39
+00:04:42,600 --> 00:04:49,733
+Depois da decisão, a agência publica o resultado no SNS, mas isso fica fora do caminho crítico.
+
+40
+00:04:49,733 --> 00:04:57,600
+Funcionalidade extra, o padrão Outbox: o evento é gravado no disco junto com a decisão, na caixa de saída.
+
+41
+00:04:57,600 --> 00:05:04,133
+Um despachante esvazia a caixa de saída: publica, e só então remove o evento do disco.
+
+42
+00:05:04,133 --> 00:05:12,333
+Se a nuvem estiver fora do ar, a transferência conclui normalmente e o evento espera para ser publicado depois.
+
+43
+00:05:12,333 --> 00:05:19,133
+A Lambda recebe o evento da fila, grava o comprovante no S3 e depois o índice no DynamoDB.
+
+44
+00:05:19,133 --> 00:05:25,733
+Se a mensagem chegar repetida, o comprovante não é duplicado: a gravação é idempotente.
+
+45
+00:05:25,733 --> 00:05:32,667
+Uma transferência concluída e outra abortada geram comprovante no S3 e registro no DynamoDB.
+
+46
+00:05:32,667 --> 00:05:40,133
+A segunda Lambda, atrás do API Gateway, devolve o comprovante pelo txId: 200, ou 404 se não existir.
+
+47
+00:05:40,133 --> 00:05:48,067
+Com a nuvem fora do ar, a transferência conclui normalmente. A falha é registrada e o evento fica guardado.
+
+48
+00:05:48,067 --> 00:05:54,667
+Quando o LocalStack volta, o comprovante daquela transferência aparece: nada se perdeu.
+
+49
+00:05:54,667 --> 00:06:00,667
+Verificação: 155 testes do backend, 5 das Lambdas e 13 do app, todos passando.
+
+50
+00:06:00,667 --> 00:06:09,467
+Os 5 cenários de falha rodaram nos containers, com o saldo total conferido, e a regressão das sprints anteriores passou.
+
+51
+00:06:09,467 --> 00:06:17,933
+Resumindo onde está cada parte do código: estado durável, token, participante, coordenador, falhas, Docker e nuvem.
+
+52
+00:06:17,933 --> 00:06:26,400
+As respostas estão no RESPOSTAS.md, as evidências em evidencias/sprint4, e a entrega na tag v4.0-sprint4. Obrigado!
