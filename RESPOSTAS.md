@@ -440,7 +440,7 @@ Sobrescrever o arquivo definitivo começa por truncá-lo. Se a agência caísse 
 Sem o volume, `docker compose down` + `up` recria os containers com o disco vazio: todas as contas somem. No meio de uma transação é pior: um participante que votou `SIM` esqueceria a promessa. A reserva desapareceria (o dinheiro poderia ser gasto de novo) e, quando o `COMMIT` chegasse, ele responderia "transação desconhecida" (409). O coordenador reenviaria para sempre, o outro lado já teria aplicado a sua metade, e a soma dos saldos mudaria: a atomicidade estaria quebrada. Se quem perde o disco é o **coordenador**, o "aborto presumido" passaria a responder `ABORT` para uma transação que talvez já tivesse sido confirmada em um dos lados. O 2PC só é correto se o disco de quem prometeu sobreviver.
 
 **3. O relógio vetorial reinicia em `[0,0,0]`. Isso viola a causalidade nos logs?**
-Sim, e apareceu nos meus testes. No cenário 3, o log da líder mostra `2PC_PREPARAR_ENVIADO [0,0,7]` e, **depois** do reinício, `2PC_ABORTO_PRESUMIDO [0,0,1]`. Comparando os vetores, o aborto "aconteceu antes" dos pedidos de preparação que o causaram, o que é falso. No cenário 2, a agência 0 registra `2PC_VOTO_SIM [40,28,85]` e depois `2PC_RESOLVIDA_POR_CONSULTA [4,0,0]`. O `MesclarLogs` concluiria a ordem errada. Correção simples: persistir o vetor no mesmo estado durável. Para não gravar em disco a cada evento, dá para gravar um **teto reservado** (por exemplo, "posso usar até 1000") e, ao reiniciar, partir do teto: a própria posição nunca anda para trás. Outra opção é acrescentar um número de época que cresce a cada reinício. Não implementei: o roteiro declara isso como limitação conhecida.
+Sim, e apareceu nos meus testes. No cenário 3, o log da líder mostra `2PC_PREPARAR_ENVIADO [0,0,8]` e, **depois** do reinício, `2PC_ABORTO_PRESUMIDO [0,0,1]`. Comparando os vetores, o aborto "aconteceu antes" dos pedidos de preparação que o causaram, o que é falso. No cenário 2, a agência 0 registra `2PC_VOTO_SIM [41,22,75]` e depois `2PC_RESOLVIDA_POR_CONSULTA [4,0,0]`. O `MesclarLogs` concluiria a ordem errada. Correção simples: persistir o vetor no mesmo estado durável. Para não gravar em disco a cada evento, dá para gravar um **teto reservado** (por exemplo, "posso usar até 1000") e, ao reiniciar, partir do teto: a própria posição nunca anda para trás. Outra opção é acrescentar um número de época que cresce a cada reinício. Não implementei: o roteiro declara isso como limitação conhecida.
 
 **4. Limites do token compartilhado; o que seria mais robusto?**
 Ele só prova que quem chama conhece o segredo, não **qual** agência é. Qualquer agência (ou quem descobrir o token) pode se passar por qualquer outra: anunciar-se líder, mandar `COMMIT` de uma transação de outro coordenador ou preparar débitos. O mesmo segredo vale para todas as rotas, não expira, e trocá-lo exige reiniciar tudo. Sem TLS ele trafega em claro, e quem escuta a rede pode capturá-lo e repetir requisições. O que fiz para reduzir o risco: comparação em tempo constante, a agência **não sobe** sem o token, o `.env` não é versionado e o compose publica as portas só em `127.0.0.1`. Mais robusto: **TLS mútuo** (cada agência com seu certificado, o que dá identidade individual e sigilo), uma **rede privada** em que as rotas internas nem sejam publicadas para fora (idealmente em uma porta separada) e tokens de serviço com validade curta e destinatário.
@@ -471,7 +471,7 @@ Uma transação em `PREPARANDO` não tem decisão gravada. Como nada é enviado 
 Não. A coordenadora conversa consigo mesma pelas mesmas rotas e com as mesmas regras; o registro de coordenação e o de participação são mapas diferentes do mesmo estado. O cuidado real, em Java, é não segurar a trava do estado durante a chamada HTTP: a requisição a si mesma é atendida por outra thread, que precisa dessa trava, e o resultado seria um impasse. Por isso o coordenador lê o que precisa, solta a trava, chama a rede e depois abre outra transação. Uma queda derruba os dois papéis juntos, e a recuperação funciona porque o aborto presumido (no `@PostConstruct`) roda antes de a agência aceitar requisições.
 
 **4. Comparado ao Sprint 2, o que o 2PC garante e quanto custa?**
-O Sprint 2 debitava e depois publicava a mensagem: duas escritas sem atomicidade. Se o destino não tivesse a conta, o dinheiro saía de um lado e parava na dead-letter queue. O 2PC garante **atomicidade**: ou o débito e o crédito acontecem, ou nenhum dos dois. Nos testes, transferir para a conta 99 responde 422 e o saldo de origem não muda. O custo: no mínimo duas idas e voltas por participante mais três gravações com `fsync` (nos testes locais, cerca de 100 ms entre `2PC_INICIO` e `2PC_CONCLUIDA`, e até 2 s a mais, o prazo do voto, quando um participante não responde); e **menor disponibilidade**: precisa de líder, coordenador e os dois participantes no ar ao mesmo tempo, enquanto o Sprint 2 aceitava a transferência com o destino parado.
+O Sprint 2 debitava e depois publicava a mensagem: duas escritas sem atomicidade. Se o destino não tivesse a conta, o dinheiro saía de um lado e parava na dead-letter queue. O 2PC garante **atomicidade**: ou o débito e o crédito acontecem, ou nenhum dos dois. Nos testes, transferir para a conta 99 responde 422 e o saldo de origem não muda. O custo: no mínimo duas idas e voltas por participante mais três gravações com `fsync` (nos cenários, cerca de 100 ms entre `2PC_INICIO` e `2PC_CONCLUIDA`, e até 2 s a mais, o prazo do voto, quando um participante não responde); e **menor disponibilidade**: precisa de líder, coordenador e os dois participantes no ar ao mesmo tempo, enquanto o Sprint 2 aceitava a transferência com o destino parado.
 
 ## Parte D — Cenários de falha
 
@@ -479,7 +479,7 @@ Reprodução automática: `node testes-sistema\cenarios-2pc.js` (modo `docker` o
 
 ### Registros dos cenários
 
-Execução de 30/11/2026 com as 3 agências como processos Java separados (HTTP real, queda com `Runtime.halt(1)` e reinício automático). As linhas de log são cópias do arquivo de eventos de cada agência.
+Execução de 06/12/2026 com `docker compose` (3 containers, cada um com seu volume; a queda é um `Runtime.halt(1)` e o reinício é o `restart: on-failure` do Docker). O mesmo roteiro (`--modo=local`, com 3 processos Java) já tinha sido executado em 30/11/2026 com o mesmo resultado. As linhas de log são cópias do arquivo de eventos de cada agência; as capturas de tela estão em `evidencias/sprint4/` (`falha-participante.png`, `falha-coordenador.png`, `bloqueio.png`) e o relatório completo em `evidencias/sprint4/cenarios-docker.txt`.
 
 | Cenário | O que fiz | O que esperava | O que observei | Invariante |
 |---|---|---|---|---|
@@ -493,20 +493,20 @@ Trechos de log:
 
 ```
 Cenário 2 (agência 0)
-02:45:21.754Z [40,28,85] 2PC_VOTO_SIM {"operacao":"DEBITO","conta":0,"valor":100}
-02:45:27.844Z [4,0,0]    2PC_RESOLVIDA_POR_CONSULTA {"decisao":"ABORT"}
-02:45:27.853Z [5,0,0]    2PC_ABORT_APLICADO {"operacao":"DEBITO","valor":100}
+00:01:40.843Z [41,22,75] 2PC_VOTO_SIM {"operacao":"DEBITO","conta":0,"valor":100}
+00:01:45.695Z [4,0,0]    2PC_RESOLVIDA_POR_CONSULTA {"decisao":"ABORT"}
+00:01:45.702Z [5,0,0]    2PC_ABORT_APLICADO {"operacao":"DEBITO","valor":100}
 
 Cenário 3 (líder, agência 2)
-02:45:33.562Z [0,0,7]    2PC_PREPARAR_ENVIADO {"operacao":"CREDITO","para":1}
-02:45:38.769Z [0,0,1]    2PC_ABORTO_PRESUMIDO
-02:45:39.605Z [55,62,106] 2PC_CONCLUIDA {"decisao":"ABORT"}
+00:02:02.386Z [0,0,8]    2PC_PREPARAR_ENVIADO {"operacao":"CREDITO","para":1}
+00:02:06.453Z [0,0,1]    2PC_ABORTO_PRESUMIDO
+00:02:07.429Z [56,55,96] 2PC_CONCLUIDA {"decisao":"ABORT"}
 
 Cenário 5 (participantes)
-02:45:57.165Z ag.0 [82,88,103]  2PC_VOTO_SIM {"operacao":"DEBITO"}
-02:45:58.208Z ag.0 [84,88,103]  2PC_BLOQUEADA_AGUARDANDO_COORDENADOR {"coordenador":2}
-02:45:58.504Z ag.1 [87,100,103] 2PC_BLOQUEADA_AGUARDANDO_COORDENADOR {"coordenador":2}
-02:46:11.812Z ag.1 [87,102,103] 2PC_ABORT_APLICADO {"operacao":"CREDITO"}
+00:02:45.310Z ag.0 [78,88,93]  2PC_VOTO_SIM {"operacao":"DEBITO"}
+00:02:46.028Z ag.1 [65,94,93]  2PC_BLOQUEADA_AGUARDANDO_COORDENADOR {"coordenador":2}
+00:02:46.855Z ag.0 [81,99,93]  2PC_BLOQUEADA_AGUARDANDO_COORDENADOR {"coordenador":2}
+00:03:08.289Z ag.1 [65,102,93] 2PC_ABORT_APLICADO {"operacao":"CREDITO"}
 ```
 
 Um detalhe observado no cenário 3: um participante em dúvida registra `2PC_BLOQUEADA_AGUARDANDO_COORDENADOR` mesmo quando o coordenador volta sozinho, porque a tarefa de resolução roda enquanto ele ainda está reiniciando. A diferença para o cenário 5 é só a duração do bloqueio.

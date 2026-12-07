@@ -1,0 +1,134 @@
+ICEIBank - cenarios de falha do 2PC (modo docker) - 06/12/2026, 21:00:34
+
+=============== Rotas internas e caminho normal  (06/12/2026, 21:00:59) ===============
+  antes:  conta 0: saldo 1000, reservado 0 | conta 1: saldo 500, reservado 0 | conta 2: saldo 300, reservado 0
+  [OK ] rota interna sem token: 401; com token: 200
+  [OK ] /bully/coordenador sem token: 401
+  transferencia 0 -> 1 de 100 pela agencia 0 (nao lider): HTTP 200 {"txId":"d77aaa68-d94a-4343-a81e-7e63eb2ea5ba","resultado":"COMMIT","motivos":[],"pendentesDeConfirmacao":[],"mensagem":"Transferencia concluida (2PC: COMMIT).","repetida":false}
+  [OK ] 200 COMMIT
+  [OK ] debito e credito aplicados
+  [OK ] a lider (agencia 2) registrou a decisao COMMIT
+  log ag.2  00:01:02.695Z  [0,2,11] 2PC_INICIO {"txId":"d77aaa68-d94a-4343-a81e-7e63eb2ea5ba","idOrigem":0,"idDestino":1,"valor":100}
+  log ag.2  00:01:02.697Z  [0,2,12] 2PC_PREPARAR_ENVIADO {"valor":100,"txId":"d77aaa68-d94a-4343-a81e-7e63eb2ea5ba","para":0,"operacao":"DEBITO","conta":0}
+  log ag.2  00:01:02.697Z  [0,2,13] 2PC_PREPARAR_ENVIADO {"valor":100,"txId":"d77aaa68-d94a-4343-a81e-7e63eb2ea5ba","para":1,"operacao":"CREDITO","conta":1}
+  log ag.2  00:01:02.757Z  [12,7,16] 2PC_DECISAO_COMMIT {"txId":"d77aaa68-d94a-4343-a81e-7e63eb2ea5ba"}
+  log ag.2  00:01:02.778Z  [12,7,18] 2PC_DECISAO_ENVIADA {"para":1,"txId":"d77aaa68-d94a-4343-a81e-7e63eb2ea5ba","decisao":"COMMIT"}
+  log ag.2  00:01:02.783Z  [12,7,17] 2PC_DECISAO_ENVIADA {"para":0,"txId":"d77aaa68-d94a-4343-a81e-7e63eb2ea5ba","decisao":"COMMIT"}
+  log ag.2  00:01:02.802Z  [15,10,21] 2PC_CONCLUIDA {"decisao":"COMMIT","txId":"d77aaa68-d94a-4343-a81e-7e63eb2ea5ba"}
+  saldo insuficiente: HTTP 422 {"txId":"ea9c63b4-66b4-4337-8c32-f2973c7d7a4a","resultado":"ABORT","motivos":["Saldo insuficiente na conta 0."],"pendentesDeConfirmacao":[],"erro":"Transferencia nao realizada (2PC: ABORT): Saldo insuficiente na conta 0.","repetida":false}
+  [OK ] 422 ABORT
+  destino inexistente (conta 99): HTTP 422 {"txId":"7339c18d-853e-4454-a682-6c7a6ff352ad","resultado":"ABORT","motivos":["Conta 99 nao encontrada nesta agencia."],"pendentesDeConfirmacao":[],"erro":"Transferencia nao realizada (2PC: ABORT): Conta 99 nao encontrada nesta agencia.","repetida":false}
+  [OK ] 422 ABORT, e o debito nao ficou aplicado
+  depois: conta 0: saldo 900, reservado 0 | conta 1: saldo 600, reservado 0 | conta 2: saldo 300, reservado 0
+  [OK ] soma dos saldos = 1800 e nenhuma reserva presa
+
+=============== Cenario 1: participante fora do ar na fase 1 (agencia 1 parada)  (06/12/2026, 21:01:05) ===============
+  antes:  conta 0: saldo 900, reservado 0 | conta 1: saldo 600, reservado 0 | conta 2: saldo 300, reservado 0
+  HTTP 422 {"txId":"40012619-d83d-433e-957f-a803a579d854","resultado":"ABORT","motivos":["Agencia 1 nao respondeu a tempo."],"pendentesDeConfirmacao":[1],"erro":"Transferencia nao realizada (2PC: ABORT): Agencia 1 nao respondeu a tempo.","repetida":false}
+  [OK ] 422 ABORT por falta de resposta
+  [OK ] reserva da conta 0 liberada
+  log ag.2  00:01:11.914Z  [34,16,49] 2PC_VOTO_TIMEOUT {"agencia":1,"txId":"40012619-d83d-433e-957f-a803a579d854"}
+  log ag.2  00:01:11.922Z  [34,16,50] 2PC_DECISAO_ABORT {"txId":"40012619-d83d-433e-957f-a803a579d854"}
+  log ag.2  00:01:11.932Z  [34,16,51] 2PC_DECISAO_ENVIADA {"para":0,"txId":"40012619-d83d-433e-957f-a803a579d854","decisao":"ABORT"}
+  log ag.2  00:01:19.173Z  [37,16,55] 2PC_DECISAO_ENVIADA {"para":1,"txId":"40012619-d83d-433e-957f-a803a579d854","decisao":"ABORT"}
+  log ag.2  00:01:19.179Z  [37,19,62] 2PC_CONCLUIDA {"decisao":"ABORT","txId":"40012619-d83d-433e-957f-a803a579d854"}
+  depois: conta 0: saldo 900, reservado 0 | conta 1: saldo 600, reservado 0 | conta 2: saldo 300, reservado 0
+  [OK ] soma dos saldos = 1800 e nenhuma reserva presa
+
+=============== Cenario 2: participante cai depois de votar SIM (participante-apos-votar, agencia 0)  (06/12/2026, 21:01:25) ===============
+  antes:  conta 0: saldo 900, reservado 0 | conta 1: saldo 600, reservado 0 | conta 2: saldo 300, reservado 0
+  HTTP 422 {"txId":"66dd2179-1a23-452d-97d7-8e413a11743c","resultado":"ABORT","motivos":["Agencia 0 nao respondeu a tempo."],"pendentesDeConfirmacao":[0],"erro":"Transferencia nao realizada (2PC: ABORT): Agencia 0 nao respondeu a tempo.","repetida":false}
+  [OK ] 422 ABORT (o voto nao chegou)
+  [OK ] a agencia que caiu descobriu o ABORT perguntando (2PC_RESOLVIDA_POR_CONSULTA)
+  log ag.0  00:01:40.843Z  [41,22,75] 2PC_VOTO_SIM {"txId":"66dd2179-1a23-452d-97d7-8e413a11743c","operacao":"DEBITO","conta":0,"valor":100}
+  log ag.0  00:01:45.695Z  [4,0,0] 2PC_RESOLVIDA_POR_CONSULTA {"txId":"66dd2179-1a23-452d-97d7-8e413a11743c","decisao":"ABORT"}
+  log ag.0  00:01:45.702Z  [5,0,0] 2PC_ABORT_APLICADO {"valor":100,"operacao":"DEBITO","txId":"66dd2179-1a23-452d-97d7-8e413a11743c"}
+  depois: conta 0: saldo 900, reservado 0 | conta 1: saldo 600, reservado 0 | conta 2: saldo 300, reservado 0
+  [OK ] soma dos saldos = 1800 e nenhuma reserva presa
+
+=============== Cenario 3: coordenador cai ANTES de decidir (coordenador-antes-de-decidir, agencia 2)  (06/12/2026, 21:01:48) ===============
+  antes:  conta 0: saldo 900, reservado 0 | conta 1: saldo 600, reservado 0 | conta 2: saldo 300, reservado 0
+  o cliente (pela agencia 0) recebe: HTTP 503 {"erro":"Coordenador indisponivel. Ou nada foi aplicado, ou o 2PC concluira a transferencia sozinho: consulte o saldo antes de tentar de novo."}
+  [OK ] 503: o cliente nao sabe o resultado
+  [OK ] o coordenador registrou 2PC_ABORTO_PRESUMIDO ao voltar
+  depois: conta 0: saldo 900, reservado 0 | conta 1: saldo 600, reservado 0 | conta 2: saldo 300, reservado 0
+  [OK ] soma dos saldos = 1800 e nenhuma reserva presa
+  log ag.2  00:02:02.384Z  [0,0,6] 2PC_INICIO {"txId":"d9d52a77-ad64-4a7a-b7e9-35707a485ce5","valor":100,"idDestino":1,"idOrigem":0}
+  log ag.2  00:02:02.386Z  [0,0,7] 2PC_PREPARAR_ENVIADO {"operacao":"DEBITO","para":0,"txId":"d9d52a77-ad64-4a7a-b7e9-35707a485ce5","valor":100,"conta":0}
+  log ag.2  00:02:02.386Z  [0,0,8] 2PC_PREPARAR_ENVIADO {"operacao":"CREDITO","para":1,"txId":"d9d52a77-ad64-4a7a-b7e9-35707a485ce5","valor":100,"conta":1}
+  log ag.2  00:02:06.453Z  [0,0,1] 2PC_ABORTO_PRESUMIDO {"txId":"d9d52a77-ad64-4a7a-b7e9-35707a485ce5"}
+  log ag.2  00:02:07.414Z  [0,0,5] 2PC_DECISAO_ENVIADA {"para":1,"txId":"d9d52a77-ad64-4a7a-b7e9-35707a485ce5","decisao":"ABORT"}
+  log ag.2  00:02:07.414Z  [0,0,6] 2PC_DECISAO_ENVIADA {"para":0,"txId":"d9d52a77-ad64-4a7a-b7e9-35707a485ce5","decisao":"ABORT"}
+  log ag.2  00:02:07.429Z  [56,55,96] 2PC_CONCLUIDA {"txId":"d9d52a77-ad64-4a7a-b7e9-35707a485ce5","decisao":"ABORT"}
+  log ag.0  00:02:02.400Z  [45,40,93] 2PC_VOTO_SIM {"txId":"d9d52a77-ad64-4a7a-b7e9-35707a485ce5","operacao":"DEBITO","conta":0,"valor":100}
+  log ag.0  00:02:03.707Z  [52,50,93] 2PC_BLOQUEADA_AGUARDANDO_COORDENADOR {"coordenador":2,"txId":"d9d52a77-ad64-4a7a-b7e9-35707a485ce5"}
+  log ag.0  00:02:07.390Z  [55,50,93] 2PC_ABORT_APLICADO {"valor":100,"operacao":"DEBITO","txId":"d9d52a77-ad64-4a7a-b7e9-35707a485ce5"}
+
+=============== Cenario 4: coordenador cai DEPOIS de decidir COMMIT (coordenador-apos-decidir)  (06/12/2026, 21:02:10) ===============
+  antes:  conta 0: saldo 900, reservado 0 | conta 1: saldo 600, reservado 0 | conta 2: saldo 300, reservado 0
+  o cliente recebe: HTTP 503 {"erro":"Coordenador indisponivel. Ou nada foi aplicado, ou o 2PC concluira a transferencia sozinho: consulte o saldo antes de tentar de novo."}
+  [OK ] 503, embora a decisao ja estivesse gravada
+  [OK ] a transferencia se completou depois do erro
+  o cliente repete com o MESMO idOperacao: HTTP 200 {"txId":"7d4b5eb3-4df4-4dae-bf22-9527f1287416","resultado":"COMMIT","motivos":[],"pendentesDeConfirmacao":[],"mensagem":"Transferencia concluida (2PC: COMMIT).","repetida":true}
+  [OK ] descobre que ja foi feita (repetida=true) e nada e debitado de novo
+  depois: conta 0: saldo 800, reservado 0 | conta 1: saldo 700, reservado 0 | conta 2: saldo 300, reservado 0
+  [OK ] soma dos saldos = 1800 e nenhuma reserva presa
+  log ag.2  00:02:24.172Z  [0,0,6] 2PC_INICIO {"txId":"7d4b5eb3-4df4-4dae-bf22-9527f1287416","idOrigem":0,"idDestino":1,"valor":100}
+  log ag.2  00:02:24.174Z  [0,0,7] 2PC_PREPARAR_ENVIADO {"txId":"7d4b5eb3-4df4-4dae-bf22-9527f1287416","para":0,"operacao":"DEBITO","conta":0,"valor":100}
+  log ag.2  00:02:24.175Z  [0,0,8] 2PC_PREPARAR_ENVIADO {"txId":"7d4b5eb3-4df4-4dae-bf22-9527f1287416","para":1,"operacao":"CREDITO","conta":1,"valor":100}
+  log ag.2  00:02:24.200Z  [61,66,96] 2PC_DECISAO_COMMIT {"txId":"7d4b5eb3-4df4-4dae-bf22-9527f1287416"}
+  log ag.2  00:02:28.805Z  [0,0,2] 2PC_DECISAO_ENVIADA {"para":1,"decisao":"COMMIT","txId":"7d4b5eb3-4df4-4dae-bf22-9527f1287416"}
+  log ag.2  00:02:28.805Z  [0,0,3] 2PC_DECISAO_ENVIADA {"para":0,"decisao":"COMMIT","txId":"7d4b5eb3-4df4-4dae-bf22-9527f1287416"}
+  log ag.2  00:02:28.840Z  [72,82,96] 2PC_CONCLUIDA {"txId":"7d4b5eb3-4df4-4dae-bf22-9527f1287416","decisao":"COMMIT"}
+
+=============== Cenario 5: o BLOQUEIO do 2PC (coordenador cai antes de decidir e nao volta)  (06/12/2026, 21:02:30) ===============
+  antes:  conta 0: saldo 800, reservado 0 | conta 1: saldo 700, reservado 0 | conta 2: saldo 300, reservado 0
+  o cliente recebe: HTTP 503 {"erro":"Coordenador indisponivel. Ou nada foi aplicado, ou o 2PC concluira a transferencia sozinho: consulte o saldo antes de tentar de novo."}
+  [OK ] as agencias 0 e 1 registraram o bloqueio
+  GET /contas/0 durante o bloqueio: {"id":0,"titular":"Ana","saldo":800,"reservado":100,"disponivel":700,"vetorAtual":[81,99,93]}
+  [OK ] o dinheiro continua reservado (reservado > 0, disponivel < saldo)
+  saque que precisaria do dinheiro em duvida: HTTP 422 {"erro":"Saldo insuficiente na conta 0."}
+  [OK ] saque recusado com 422
+  enquanto isso o Bully elegeu outra lider: agencia 0 ve 1; a nova lider NAO resolve a duvida
+  node agencia/transacoes.js durante o bloqueio:
+
+=== Agencia 0 (http://localhost:4047) ===
+  relogio vetorial: [81, 99, 93]
+  [participante] d77aaa68  DEBITO  conta 0 valor 100  estado=COMMITADO
+  [participante] ea9c63b4  DEBITO  conta 0 valor 99999  estado=ABORTADO  (Saldo insuficiente na conta 0.)
+  [participante] 7339c18d  CREDITO conta 99 valor 50  estado=ABORTADO  (Conta 99 nao encontrada nesta agencia.)
+  [participante] 7339c18d  DEBITO  conta 0 valor 50  estado=ABORTADO
+  [participante] 40012619  DEBITO  conta 0 valor 100  estado=ABORTADO
+  [participante] 66dd2179  DEBITO  conta 0 valor 100  estado=ABORTADO
+  [participante] d9d52a77  DEBITO  conta 0 valor 100  estado=ABORTADO
+  [participante] 7d4b5eb3  DEBITO  conta 0 valor 100  estado=COMMITADO
+  [participante] 91d8877c  DEBITO  conta 0 valor 100  estado=PREPARADO
+
+=== Agencia 1 (http://localhost:4048) ===
+  relogio vetorial: [65, 100, 93]
+  [participante] d77aaa68  CREDITO conta 1 valor 100  estado=COMMITADO
+  [participante] ea9c63b4  CREDITO conta 1 valor 99999  estado=ABORTADO
+  [participante] 66dd2179  CREDITO conta 1 valor 100  estado=ABORTADO
+  [participante] d9d52a77  CREDITO conta 1 valor 100  estado=ABORTADO
+  [participante] 7d4b5eb3  CREDITO conta 1 valor 100  estado=COMMITADO
+  [participante] 91d8877c  CREDITO conta 1 valor 100  estado=PREPARADO
+
+=== Agencia 2 (http://localhost:4049) ===
+  fora do ar
+
+  log ag.0  00:02:45.310Z  [78,88,93] 2PC_VOTO_SIM {"txId":"91d8877c-cf0c-414d-8019-4d11369815b3","operacao":"DEBITO","conta":0,"valor":100}
+  log ag.0  00:02:46.855Z  [81,99,93] 2PC_BLOQUEADA_AGUARDANDO_COORDENADOR {"coordenador":2,"txId":"91d8877c-cf0c-414d-8019-4d11369815b3"}
+  depois: conta 0: saldo 800, reservado 0 | conta 1: saldo 700, reservado 0 | conta 2: saldo 300, reservado 0
+  [OK ] soma dos saldos = 1800 e nenhuma reserva presa
+  log ag.2  00:02:45.297Z  [0,0,6] 2PC_INICIO {"txId":"91d8877c-cf0c-414d-8019-4d11369815b3","valor":100,"idDestino":1,"idOrigem":0}
+  log ag.2  00:02:45.300Z  [0,0,7] 2PC_PREPARAR_ENVIADO {"conta":0,"operacao":"DEBITO","para":0,"txId":"91d8877c-cf0c-414d-8019-4d11369815b3","valor":100}
+  log ag.2  00:02:45.300Z  [0,0,8] 2PC_PREPARAR_ENVIADO {"conta":1,"operacao":"CREDITO","para":1,"txId":"91d8877c-cf0c-414d-8019-4d11369815b3","valor":100}
+  log ag.2  00:02:49.309Z  [0,0,1] 2PC_ABORTO_PRESUMIDO {"txId":"91d8877c-cf0c-414d-8019-4d11369815b3"}
+  log ag.2  00:03:08.302Z  [0,0,3] 2PC_DECISAO_ENVIADA {"decisao":"ABORT","para":1,"txId":"91d8877c-cf0c-414d-8019-4d11369815b3"}
+  log ag.2  00:03:08.302Z  [0,0,2] 2PC_DECISAO_ENVIADA {"decisao":"ABORT","para":0,"txId":"91d8877c-cf0c-414d-8019-4d11369815b3"}
+  log ag.2  00:03:08.316Z  [85,103,96] 2PC_CONCLUIDA {"decisao":"ABORT","txId":"91d8877c-cf0c-414d-8019-4d11369815b3"}
+  log ag.1  00:02:45.312Z  [65,92,93] 2PC_VOTO_SIM {"txId":"91d8877c-cf0c-414d-8019-4d11369815b3","operacao":"CREDITO","conta":1,"valor":100}
+  log ag.1  00:02:46.028Z  [65,94,93] 2PC_BLOQUEADA_AGUARDANDO_COORDENADOR {"txId":"91d8877c-cf0c-414d-8019-4d11369815b3","coordenador":2}
+  log ag.1  00:03:08.289Z  [65,102,93] 2PC_ABORT_APLICADO {"operacao":"CREDITO","valor":100,"txId":"91d8877c-cf0c-414d-8019-4d11369815b3"}
+
+RESULTADO: todas as verificacoes passaram

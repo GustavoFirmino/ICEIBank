@@ -143,7 +143,7 @@ class Docker {
 
   async manterParada(id) {
     for (let i = 0; i < 150; i++) {
-      if (this.eventos(id).length && this.compose('logs', '--no-log-prefix', `agencia-${id}`).includes('[FALHA INJETADA]')) break;
+      if (this.compose('logs', '--no-log-prefix', '--since', '2m', `agencia-${id}`).includes('[FALHA INJETADA]')) break;
       await dorme(100);
     }
     this.compose('stop', `agencia-${id}`);
@@ -151,8 +151,7 @@ class Docker {
 
   eventos(id) {
     try {
-      return this.compose('cp', `agencia-${id}:/dados/agencia-${id}.jsonl`, '-').split('\n').filter((l) => l.includes('"tipo"'))
-        .map((l) => l.slice(l.indexOf('{')));
+      return this.compose('exec', '-T', `agencia-${id}`, 'cat', `/dados/agencia-${id}.jsonl`).split('\n').filter(Boolean);
     } catch {
       return [];
     }
